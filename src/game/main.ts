@@ -12,12 +12,17 @@ import { Animator } from '../render/anim';
 import { Camera, fitZoom } from '../render/camera';
 import type { View } from '../render/camera';
 import { Renderer } from './render';
-import { initSetup } from './squad';
+import { initSetup, loadLineup } from './squad';
+import { initSeasonUI } from './season-ui';
+import type { SeasonMatch } from './season-ui';
+import { aiLineup } from '../sim/campaign';
+import { resultFromState, shootoutScore } from '../sim/season';
+import type { Result } from '../sim/season';
 import { clubs, defaultLineup } from '../data/index';
 import type { Club } from '../data/index';
 import { posName, teamSetup } from '../sim/roster';
 import type { Lineup, PlayerCard } from '../sim/roster';
-import { kits, resolveKits, setMatchKits } from '../render/kits';
+import { kits, matchKits, resolveKits, setMatchKits } from '../render/kits';
 import type { DrawState } from './render';
 import frameUrl from '../../assets/pixel/03-卡牌边框/15-战术卡边框.png';
 
@@ -51,6 +56,9 @@ const GOAL_FREEZE = 2500, SLOW_MS = 2000, LABEL_ZOOM = 2.2;
 const renderer = new Renderer();
 let deck: CardId[] = loadDeck();
 const setup = initSetup(() => { restart(); begin(); });
+/** 赛季比赛（规格 season-v1.md E1）；null = 友谊赛。 */
+let context: SeasonMatch | null = null;
+let seasonResult: Result | null = null;
 /** 本场两队：球队、阵容、引擎球员 id → 球员卡。 */
 let sides: { club: Club; lineup: Lineup; cards: PlayerCard[] }[] = [];
 let match = newMatch();
@@ -72,16 +80,20 @@ function loadDeck(): CardId[] {
   } catch { return [...presetDecks.player]; }
 }
 function newMatch() {
-  const level = difficulty.value as CoachLevel;
-  const value = Number(seed.value);
-  const home = setup.state.club ?? clubs.find(c => c.id === 'arsenal')!;
-  const away = setup.state.opponent.id === home.id ? clubs.find(c => c.id !== home.id)! : setup.state.opponent;
-  const lineups = [setup.state.lineup ?? defaultLineup(home), defaultLineup(away)];
+  const level = (context?.level ?? difficulty.value) as CoachLevel;
+  const value = context ? context.seed : Number(seed.value);
+  const home = context?.player ?? setup.state.club ?? clubs.find(c => c.id === 'arsenal')!;
+  const away = context?.opponent ?? (setup.state.opponent.id === home.id ? clubs.find(c => c.id !== home.id)! : setup.state.opponent);
+  const lineups = context ? [loadLineup(home), aiLineup(away.id)] : [setup.state.lineup ?? defaultLineup(home), defaultLineup(away)];
   sides = [home, away].map((club, i) => {
     const byCard = new Map(club.squad.map(c => [c.id, c]));
     return { club, lineup: lineups[i], cards: [...lineups[i].starters, ...lineups[i].bench].map(id => byCard.get(id)!) };
   });
-  setMatchKits(resolveKits(home.id, away.id));
+  if (context?.venue === 'away') {
+    // 玩家（引擎 0 队）是客队：按真实主队做撞色处理，再把两边对调到引擎队号上。
+    const k = resolveKits(away.id, home.id);
+    setMatchKits({ home: k.away, away: k.home, homeKeeper: k.awayKeeper, awayKeeper: k.homeKeeper });
+  } else setMatchKits(resolveKits(home.id, away.id));
   syncTeams();
   return new Match({
     seed: Number.isInteger(value) && value >= 0 && value <= 0xffffffff ? value : 42,
@@ -97,15 +109,21 @@ const shortName = (id: number) => {
   return name.length > 10 ? name.slice(0, 9) + '…' : name;
 };
 const who = (id: number) => `${match.sim.state.players[id].number} 号 ${shortName(id)}`;
+/** 主客标记：赛季比赛里玩家（0 队）是主还是客。 */
+function venueTag(team: 0 | 1) {
+  if (!context) return '';
+  if (context.venue === 'neutral') return '';
+  return (team === 0) === (context.venue === 'home') ? '主' : '客';
+}
 function syncTeams() {
-  const k = setMatchKitsCurrent();
+  const k = matchKits();
   const teams = document.querySelectorAll<HTMLElement>('#hud .team');
   sides.forEach((side, i) => {
-    teams[i].querySelector('span')!.textContent = side.club.short;
+    const tag = venueTag(i as 0 | 1);
+    teams[i].querySelector('span')!.textContent = tag ? `${side.club.short}（${tag}）` : side.club.short;
     teams[i].querySelector('i')!.style.background = kits[i ? k.away : k.home].shirt[1];
   });
 }
-function setMatchKitsCurrent() { return resolveKits(sides[0].club.id, sides[1].club.id); }
 function snapshot() {
   const s = match.sim.state;
   return { players: s.players.map(p => ({ x: p.x, y: p.y })), ball: { x: s.ball.x, y: s.ball.y, z: s.ball.z } };
@@ -482,6 +500,7 @@ byId('deck-apply').onclick = () => {
   deck = [...draft];
   try { localStorage.setItem('pf-deck', JSON.stringify(deck)); } catch { /* 无痕模式 */ }
   dialog.close();
+  if (inSeasonScreens()) return; // 赛季主页/菜单里改卡组：下一场生效
   restart();
 };
 
@@ -500,6 +519,33 @@ function begin() {
   updateControls();
 }
 byId('again').onclick = () => { restart(); };
+byId('season-continue').onclick = () => {
+  const ctx = context, result = seasonResult;
+  if (!ctx || !result) return;
+  context = null; seasonResult = null;
+  showSeasonScreens();
+  ctx.done(result);
+};
+byId('prematch-start').onclick = () => begin();
+byId('prematch-back').onclick = () => { const ctx = context; context = null; showSeasonScreens(); ctx?.back(); };
+byId('prematch-deck').onclick = () => openDeck();
+/** 赛前浮层显示赛季各页（主菜单、主页等），比赛页面藏在后面。 */
+function showSeasonScreens() {
+  running = false; started = false;
+  byId('prematch').hidden = true;
+  byId('outro').hidden = true;
+  byId('intro').hidden = false;
+  overlay.hidden = false;
+  updateControls();
+}
+const inSeasonScreens = () => !overlay.hidden && !byId('intro').hidden &&
+  ['step-menu', 'step-season-new', 'step-draw', 'step-hub', 'step-end'].some(id => !byId(id).hidden);
+/** 赛季主页「开始比赛」：建这一场并显示赛前浮层。 */
+function playSeason(ctx: SeasonMatch) {
+  context = ctx;
+  seasonResult = null;
+  restart();
+}
 for (const button of document.querySelectorAll<HTMLButtonElement>('[data-speed]')) {
   button.onclick = () => {
     rate = Number(button.dataset.speed);
@@ -523,9 +569,22 @@ function restart() {
   closeWheel();
   banner.hidden = true;
   byId('log').replaceChildren();
-  byId('intro').hidden = false;
   byId('outro').hidden = true;
-  setup.open();
+  difficulty.disabled = difficulty2.disabled = seed.disabled = !!context;
+  if (context) {
+    byId('intro').hidden = true;
+    byId('prematch').hidden = false;
+    byId('prematch-title').textContent = context.title;
+    const [h, a] = context.venue === 'away' ? [context.opponent, context.player] : [context.player, context.opponent];
+    byId('prematch-vs').textContent = context.venue === 'neutral' ? `${h.name} 对 ${a.name}（中立场地）` : `${h.name}（主）对 ${a.name}（客）`;
+    const tie = context.fixture.tie ? context.season.fixtures.find(f => f.tie === context!.fixture.tie && f.id !== context!.fixture.id && f.result) : undefined;
+    byId('prematch-meta').textContent = (tie ? `首回合 ${tie.result!.score[0]}–${tie.result!.score[1]}（${tie.home === context.player.id ? context.player.short : context.opponent.short} 主场）· ` : '')
+      + `对手难度 ${{ easy: '简单', normal: '普通', hard: '困难' }[context.level]}`;
+  } else {
+    byId('prematch').hidden = true;
+    byId('intro').hidden = false;
+    setup.open();
+  }
   overlay.hidden = false;
   message('');
   syncAll(performance.now());
@@ -665,6 +724,37 @@ function syncAll(now: number) {
   byId('slow').hidden = !(running && now < slowUntil);
 }
 
+/** 终场浮层；赛季比赛先算结果（含点球大战），「继续」交回赛季主页。 */
+function showOutro() {
+  running = false;
+  const s = match.sim.state;
+  byId('final').textContent = `${sides[0].club.short} ${s.score[0]}–${s.score[1]} ${sides[1].club.short}`;
+  const [a, b] = match.sim.getStats();
+  byId('final-stats').textContent = `控球 ${a.possession.toFixed(0)}% / ${b.possession.toFixed(0)}% · 射门 ${a.shots} / ${b.shots}`;
+  const pens = byId('final-pens');
+  pens.hidden = true;
+  byId('again').hidden = !!context;
+  byId('season-continue').hidden = !context;
+  byId('outro-title').textContent = context ? `${context.title} · 全场结束` : '全场结束';
+  if (context) {
+    const homeTeam: 0 | 1 = context.fixture.home === context.player.id ? 0 : 1;
+    const ids = [sides[0].cards.map(c => c.id), sides[1].cards.map(c => c.id)] as const;
+    seasonResult = resultFromState(s, ids, homeTeam, context.pens);
+    if (seasonResult.pens) {
+      // 换回玩家视角（0 队在左）。
+      const mine = homeTeam === 0 ? 0 : 1;
+      const k = [seasonResult.pens.kicks[mine], seasonResult.pens.kicks[1 - mine]];
+      const [x, y] = homeTeam === 0 ? shootoutScore(seasonResult.pens) : shootoutScore(seasonResult.pens).reverse();
+      pens.textContent = `点球大战 ${x}–${y}　${sides[0].club.short} ${k[0].map(v => (v ? '✓' : '✗')).join('')}　${sides[1].club.short} ${k[1].map(v => (v ? '✓' : '✗')).join('')}`;
+      pens.hidden = false;
+    }
+  }
+  byId('intro').hidden = true;
+  byId('prematch').hidden = true;
+  byId('outro').hidden = false;
+  overlay.hidden = false;
+}
+
 const stats = { frames: 0, drawMs: [] as number[] };
 function frame(now: number) {
   const elapsed = last ? Math.min(250, now - last) : 0;
@@ -698,15 +788,7 @@ function frame(now: number) {
       const b = match.sim.state.ball;
       ballRoll += Math.hypot(b.vx, b.vy) * elapsed / 1000 * rate / 0.35;
     }
-    if (match.finished && !frozen) {
-      running = false;
-      byId('final').textContent = match.sim.state.score.join('–');
-      const [a, b] = match.sim.getStats();
-      byId('final-stats').textContent = `控球 ${a.possession.toFixed(0)}% / ${b.possession.toFixed(0)}% · 射门 ${a.shots} / ${b.shots}`;
-      byId('intro').hidden = true;
-      byId('outro').hidden = false;
-      overlay.hidden = false;
-    }
+    if (match.finished && !frozen) showOutro();
     updateControls();
   } else syncEvents(now);
   if (queuedAt >= 0 && match.tick > queuedAt) {
@@ -732,9 +814,28 @@ function frame(now: number) {
   screenOf: (id: number) => { const p = displayPlayers().find(q => q.id === id); return p ? camera.toScreen(p.x, p.y, 0.9) : null; },
   fitZoom: () => fitZoom(camera.view), frozen: () => frozen,
   sides: () => sides, labels: () => renderer.lastLabels, setup: () => setup.state,
+  seasonUI: () => seasonUI, context: () => context, seasonResult: () => seasonResult,
+  /** 立即把当前比赛跑到终场并显示终场浮层（测试用）。 */
+  finishNow: () => {
+    if (!started) begin();
+    while (!match.finished) match.step();
+    engineCursor = match.sim.state.events.length;
+    matchCursor = match.state.events.length;
+    frozen = false;
+    showOutro();
+    syncAll(performance.now());
+    updateControls();
+  },
 };
 
-setup.open();
+const seasonUI = initSeasonUI({
+  play: playSeason,
+  openDeck,
+  editLineup: (club, done) => { byId('prematch').hidden = true; byId('intro').hidden = false; setup.editLineup(club, done); },
+  friendly: () => { context = null; restart(); },
+});
+seasonUI.openMenu();
+byId('club-menu').onclick = () => seasonUI.openMenu();
 resize();
 camera.resize(measureView());
 syncAll(performance.now());

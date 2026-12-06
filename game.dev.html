@@ -137,6 +137,76 @@
   #card-detail .info h3 { font-size: 16px; }
   .bar { display: grid; grid-template-columns: 34px 1fr 24px; align-items: center; gap: 6px; font-size: 12px; }
   .bar i { display: block; height: 8px; background: #263347; } .bar i b { display: block; height: 100%; background: #89B077; }
+  /* 欧冠赛季（规格 season-v1.md F 节） */
+  #step-menu { position: relative; align-items: center; justify-content: center; overflow: hidden; }
+  #menu-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; image-rendering: pixelated; z-index: 0; filter: brightness(.75); }
+  .menu-box { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 10px; align-items: stretch; min-width: 260px; padding: 18px 22px; background: rgba(4, 6, 18, .78); border: 3px solid #597EAE; }
+  .menu-box h1 { font-size: 26px; text-align: center; color: #FCEAA6; text-shadow: 0 2px #040612; }
+  .menu-box p.sub { font-size: 12px; color: #AFBEB6; text-align: center; margin-top: -6px; }
+  .menu-box button { min-height: 48px; font-size: 16px; font-weight: 700; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .menu-box button small { font-size: 11px; font-weight: 400; opacity: .85; }
+  #draw-grid { flex: 1; overflow-y: auto; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-flow: column; grid-template-rows: auto auto auto; gap: 8px; align-content: start; }
+  #draw-grid h2 { font-size: 13px; color: #AFBEB6; }
+  .draw-card { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 14px 6px; min-height: 130px; background: #10264E; border: 2px solid #3B537A; text-align: center; }
+  .draw-card b { font-size: 18px; } .draw-card .kit { width: 26px !important; height: 36px !important; } .draw-card span:not(.kit) { font-size: 12px; color: #D0D7C8; }
+  .draw-card[data-venue="home"] { border-color: #89B077; }
+  .draw-card .kit, .hub-next .kit, .standings .kit, .fx .kit, .tie .kit, .champion .kit { width: 14px; height: 20px; flex: none; border: 2px solid #040612; display: inline-grid; grid-template-rows: 3fr 2fr; vertical-align: middle; }
+  .kit i, .kit b { display: block; }
+  #draw-grid.reveal .draw-card { animation: drawIn .35s both; }
+  @keyframes drawIn { from { opacity: 0; transform: translateY(8px) scale(.96); } to { opacity: 1; transform: none; } }
+  .hub-body { flex: 1; display: grid; grid-template-columns: minmax(240px, 34%) 1fr; gap: 10px; min-height: 0; }
+  .hub-next { display: flex; flex-direction: column; gap: 10px; padding: 12px; background: #10264E; border: 2px solid #3B537A; overflow-y: auto; }
+  .hub-next h2 { font-size: 15px; }
+  .hub-next .vs { display: flex; align-items: center; justify-content: space-around; gap: 6px; }
+  .hub-next .side { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .hub-next .side .kit { width: 26px; height: 36px; }
+  .hub-next .side b { font-size: 17px; } .hub-next .side small { font-size: 12px; color: #AFBEB6; }
+  .hub-next .v { font-size: 14px; color: #AFBEB6; }
+  .hub-next .meta { font-size: 12px; color: #D0D7C8; }
+  .hub-next .actions { display: flex; flex-direction: column; gap: 6px; }
+  .progress { position: relative; height: 22px; background: #263347; border: 1px solid #040612; }
+  .progress i { position: absolute; left: 0; top: 0; bottom: 0; background: #1EABA0; transition: width .1s; }
+  .progress span { position: relative; font-size: 12px; padding-left: 6px; line-height: 22px; }
+  .hub-right { display: flex; flex-direction: column; gap: 6px; min-height: 0; min-width: 0; }
+  #hub-tabs { display: flex; gap: 6px; }
+  #hub-pane { flex: 1; overflow-y: auto; min-height: 0; background: #0E1B2B; border: 1px solid #263347; padding: 6px; }
+  .legend { font-size: 12px; color: #AFBEB6; margin-bottom: 4px; }
+  .standings { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .standings th, .standings td { padding: 3px 4px; text-align: center; white-space: nowrap; }
+  .standings th { color: #AFBEB6; font-weight: 400; position: sticky; top: -6px; background: #0E1B2B; }
+  .standings .tl { text-align: left; } .standings td.tl { display: flex; align-items: center; gap: 6px; }
+  .standings tr.z1 td:first-child { box-shadow: inset 3px 0 #63AE18; }
+  .standings tr.z2 td:first-child { box-shadow: inset 3px 0 #F9D930; }
+  .standings tr.z3 td:first-child { box-shadow: inset 3px 0 #3F4352; } .standings tr.z3 { color: #AFBEB6; }
+  .standings tr.me { background: #3B537A; color: #FBF6E1; font-weight: 800; }
+  .standings .pts { font-weight: 800; }
+  .fixtures { display: flex; flex-direction: column; gap: 4px; }
+  .fx { display: grid; grid-template-columns: 9.5em 1.6em 1fr auto; align-items: center; gap: 6px; font-size: 13px; padding: 4px 6px; background: #10264E; }
+  .fx .rd { color: #AFBEB6; font-size: 12px; } .fx .op { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .fx.w .res { color: #89B077; } .fx.l .res { color: #F9AF5A; }
+  .tie { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 4px 8px; font-size: 13px; padding: 4px 6px; background: #10264E; margin-bottom: 4px; }
+  .tie > span { display: flex; align-items: center; gap: 6px; } .tie > span:nth-child(3) { justify-content: flex-end; }
+  .tie .agg { justify-content: center; font-size: 12px; color: #FCEAA6; }
+  .tie .legs { grid-column: 1 / -1; font-size: 11px; color: #AFBEB6; }
+  .tie .win { font-weight: 800; } .tie .lose { opacity: .6; } .tie .me { text-decoration: underline; }
+  #hub-pane h3 { font-size: 13px; color: #AFBEB6; margin: 8px 0 4px; }
+  #season-dialog { min-width: min(420px, 92vw); }
+  #season-dialog h2 { font-size: 17px; margin-bottom: 8px; }
+  #season-dialog-body { max-height: 60vh; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+  #season-dialog .note { font-size: 14px; } #season-dialog .stage-msg { font-size: 15px; font-weight: 800; color: #F9D930; }
+  .round-list { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 12px; }
+  .rr { display: grid; grid-template-columns: 1fr auto 1fr; gap: 6px; font-size: 13px; padding: 2px 4px; }
+  .rr .h { text-align: right; } .rr small { grid-column: 1 / -1; text-align: center; font-size: 11px; color: #AFBEB6; } .rr small:empty { display: none; }
+  .rr.me { background: #3B537A; font-weight: 800; }
+  #season-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+  #end-body { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; font-size: 15px; }
+  #end-body .label { color: #AFBEB6; font-size: 14px; }
+  .champion { display: flex; align-items: center; gap: 12px; font-size: 32px; font-weight: 900; color: #FCEAA6; }
+  .champion .kit { width: 30px; height: 42px; }
+  #end-body .mine { font-size: 18px; font-weight: 800; }
+  #prematch h1 { font-size: 20px; } #prematch .vsline { font-size: 18px; font-weight: 800; }
+  .venue { font-size: 11px; color: #AFBEB6; font-weight: 400; }
+  #final-pens { font-size: 14px; color: #FCEAA6; }
   /* 手机横屏 */
   @media (max-height: 500px) {
     :root { --hud: 48px; --card-w: 58px; --card-h: 87px; }
@@ -151,6 +221,14 @@
     .pcard { --pc-w: 44px; } #pitch-board { aspect-ratio: 1.3; max-width: 50%; } #card-detail .pcard { display: none; }
     #card-detail .bar { display: none; } #card-detail .info h3 { font-size: 13px; } #card-detail .info { font-size: 11px; }
     .club-grid { grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); } .club .nm { font-size: 12px; }
+    .menu-box { padding: 10px 16px; gap: 6px; } .menu-box h1 { font-size: 20px; }
+    .draw-card { padding: 4px; gap: 2px; min-height: 0; } .draw-card b { font-size: 13px; } .draw-card .kit { width: 14px !important; height: 20px !important; } #draw-grid { gap: 4px; }
+    .hub-body { grid-template-columns: minmax(200px, 32%) 1fr; gap: 6px; } .hub-next { padding: 8px; gap: 6px; }
+    .hub-next .side .kit { width: 18px; height: 26px; } .hub-next .side b { font-size: 14px; }
+    .standings { font-size: 12px; } .standings .gx { display: none; } .standings th, .standings td { padding: 2px 3px; }
+    .fx { grid-template-columns: 8em 1.4em 1fr auto; font-size: 12px; }
+    .round-list { grid-template-columns: 1fr; } #season-dialog-body { max-height: 52vh; }
+    .champion { font-size: 24px; }
   }
 </style>
 </head>
@@ -203,8 +281,60 @@
 </aside>
 <div id="overlay">
   <div id="intro">
+    <section class="step" id="step-menu" hidden>
+      <img id="menu-art" alt="">
+      <div class="menu-box">
+        <h1>像素足球</h1>
+        <p class="sub">2026/27 欧冠 · 36 队</p>
+        <button id="menu-continue" class="primary" hidden>继续赛季<small id="menu-continue-sub"></small></button>
+        <button id="menu-new">新赛季</button>
+        <button id="menu-friendly">友谊赛</button>
+        <button id="menu-deck">卡组</button>
+      </div>
+    </section>
+    <section class="step" id="step-season-new" hidden>
+      <div class="step-head">
+        <button id="new-back" aria-label="返回主菜单">‹ 菜单</button>
+        <h1>新赛季 · 选择执教球队</h1>
+        <span id="new-pick" class="badge"></span>
+        <label class="inline" for="new-level">难度</label><select id="new-level" style="width:auto"><option value="easy">简单</option><option value="normal" selected>普通</option><option value="hard">困难</option></select>
+        <button id="new-start" class="primary">开始抽签</button>
+      </div>
+      <div class="club-grid" id="new-grid"></div>
+    </section>
+    <section class="step" id="step-draw" hidden>
+      <div class="step-head">
+        <h1 id="draw-title">联赛阶段抽签</h1>
+        <span class="hint">每档 2 个对手，1 主 1 客</span>
+        <button id="draw-skip">跳过动画</button>
+        <button id="draw-go" class="primary">进入赛季 ›</button>
+      </div>
+      <div id="draw-grid"></div>
+    </section>
+    <section class="step" id="step-hub" hidden>
+      <div class="step-head">
+        <button id="hub-menu" aria-label="返回主菜单">‹ 菜单</button>
+        <h1 id="hub-title">赛季</h1>
+        <span id="hub-round" class="badge"></span>
+        <span id="hub-rank" class="badge"></span>
+        <span id="hub-level" class="badge"></span>
+        <button id="hub-lineup">组阵</button>
+        <button id="hub-deck">卡组</button>
+      </div>
+      <div class="hub-body">
+        <div class="hub-next" id="hub-next"></div>
+        <div class="hub-right">
+          <div id="hub-tabs" role="group" aria-label="赛季信息"><button data-tab="table" aria-pressed="true">积分榜</button><button data-tab="fixtures" aria-pressed="false">赛程</button><button data-tab="ko" aria-pressed="false">淘汰赛</button></div>
+          <div id="hub-pane"></div>
+        </div>
+      </div>
+    </section>
+    <section class="step" id="step-end" hidden>
+      <div class="step-head"><h1>赛季结束</h1><button id="end-menu">回主菜单</button><button id="end-again" class="primary">再来一季</button></div>
+      <div id="end-body"></div>
+    </section>
     <section class="step" id="step-club" hidden>
-      <div class="step-head"><h1>选择执教球队</h1><span class="hint">2026/27 欧冠联赛阶段 36 队 · 数字是首发平均总评</span></div>
+      <div class="step-head"><button id="club-menu" aria-label="返回主菜单">‹ 菜单</button><h1>选择执教球队</h1><span class="hint">2026/27 欧冠联赛阶段 36 队 · 数字是首发平均总评</span></div>
       <div class="club-grid" id="club-grid"></div>
     </section>
     <section class="step" id="step-lineup" hidden>
@@ -238,13 +368,26 @@
       <div class="club-grid" id="opponent-grid"></div>
     </section>
   </div>
+  <div class="panel" id="prematch" hidden>
+    <h1 id="prematch-title">联赛阶段第 1 轮</h1>
+    <p class="vsline" id="prematch-vs"></p>
+    <p id="prematch-meta"></p>
+    <div class="row"><button id="prematch-back">‹ 赛季主页</button><button id="prematch-deck">卡组</button><button id="prematch-start" class="primary">开始比赛</button></div>
+  </div>
   <div class="panel" id="outro" hidden>
-    <h1>全场结束</h1>
+    <h1 id="outro-title">全场结束</h1>
     <div id="final">0–0</div>
+    <p id="final-pens" hidden></p>
     <p id="final-stats"></p>
     <button id="again">再来一场</button>
+    <button id="season-continue" class="primary" hidden>继续</button>
   </div>
 </div>
+<dialog id="season-dialog">
+  <h2 id="season-dialog-title"></h2>
+  <div id="season-dialog-body"></div>
+  <div id="season-dialog-actions"></div>
+</dialog>
 <dialog id="deck-dialog">
   <h2>选择卡组（8 张，下一场生效）</h2>
   <div id="deck-grid"></div>

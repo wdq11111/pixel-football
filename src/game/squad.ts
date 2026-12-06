@@ -106,8 +106,43 @@ export function loadLineup(club: Club): Lineup {
   return saved && validateLineup(club.squad, saved) === null ? saved : defaultLineup(club);
 }
 
+/** 按档分组的球队按钮（球衣色块、中文名、首发均分）。 */
+export const kitSwatch = (club: Club) => {
+  const k = kits[`${club.id}.home`];
+  const sw = document.createElement('span');
+  sw.className = 'kit';
+  const top = document.createElement('i'); top.style.background = k.shirt[1];
+  const bottom = document.createElement('b'); bottom.style.background = k.shorts[0];
+  sw.append(top, bottom);
+  return sw;
+};
+export function clubButtons(container: HTMLElement, list: Club[], current: Club | null, pick: (c: Club) => void) {
+  const nodes: HTMLElement[] = [];
+  for (const tier of [1, 2, 3, 4]) {
+    const h = document.createElement('h2');
+    h.textContent = `第 ${tier} 档`;
+    nodes.push(h);
+    for (const c of list.filter(x => x.tier === tier)) {
+      const b = document.createElement('button');
+      b.className = 'club';
+      b.dataset.club = c.id;
+      b.setAttribute('aria-pressed', String(c === current));
+      const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = c.name;
+      const ov = document.createElement('span'); ov.className = 'ov'; ov.textContent = lineupOverall(c.squad, defaultLineup(c)).toFixed(1);
+      b.append(kitSwatch(c), nm, ov);
+      b.onclick = () => pick(c);
+      nodes.push(b);
+    }
+  }
+  container.replaceChildren(...nodes);
+}
+
 export interface SetupState { club: Club | null; opponent: Club; lineup: Lineup | null }
 const byId = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id)! as T;
+/** 赛前浮层里只显示一个步骤页（友谊赛三步与赛季各页共用）。 */
+export function showStep(id: string) {
+  for (const el of document.querySelectorAll<HTMLElement>('#intro > .step')) el.hidden = el.id !== id;
+}
 
 export function initSetup(onStart: () => void) {
   const state: SetupState = {
@@ -118,45 +153,16 @@ export function initSetup(onStart: () => void) {
   if (state.club) state.lineup = loadLineup(state.club);
   if (state.club && state.opponent.id === state.club.id) state.opponent = clubs.find(c => c.id !== state.club!.id)!;
   let selected: string | null = null;
+  /** 赛季模式进组阵页时：返回/完成都回到赛季主页（规格 season-v1.md F 节）。 */
+  let lineupReturn: (() => void) | null = null;
 
   function show(step: 'club' | 'lineup' | 'opponent') {
-    byId('step-club').hidden = step !== 'club';
-    byId('step-lineup').hidden = step !== 'lineup';
-    byId('step-opponent').hidden = step !== 'opponent';
+    showStep('step-' + step);
     if (step === 'club') renderClubs();
     if (step === 'lineup') renderLineup();
     if (step === 'opponent') renderOpponents();
   }
 
-  const kitSwatch = (club: Club) => {
-    const k = kits[`${club.id}.home`];
-    const sw = document.createElement('span');
-    sw.className = 'kit';
-    const top = document.createElement('i'); top.style.background = k.shirt[1];
-    const bottom = document.createElement('b'); bottom.style.background = k.shorts[0];
-    sw.append(top, bottom);
-    return sw;
-  };
-  function clubButtons(container: HTMLElement, list: Club[], current: Club | null, pick: (c: Club) => void) {
-    const nodes: HTMLElement[] = [];
-    for (const tier of [1, 2, 3, 4]) {
-      const h = document.createElement('h2');
-      h.textContent = `第 ${tier} 档`;
-      nodes.push(h);
-      for (const c of list.filter(x => x.tier === tier)) {
-        const b = document.createElement('button');
-        b.className = 'club';
-        b.dataset.club = c.id;
-        b.setAttribute('aria-pressed', String(c === current));
-        const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = c.name;
-        const ov = document.createElement('span'); ov.className = 'ov'; ov.textContent = lineupOverall(c.squad, defaultLineup(c)).toFixed(1);
-        b.append(kitSwatch(c), nm, ov);
-        b.onclick = () => pick(c);
-        nodes.push(b);
-      }
-    }
-    container.replaceChildren(...nodes);
-  }
   function renderClubs() {
     clubButtons(byId('club-grid'), clubs, state.club, c => {
       state.club = c;
@@ -189,8 +195,11 @@ export function initSetup(onStart: () => void) {
     state.lineup = autoLineup(state.club!.squad, state.lineup!.formation);
     selected = null; save(); renderLineup();
   };
-  byId('lineup-back').onclick = () => show('club');
-  byId('lineup-next').onclick = () => { if (!validateLineup(state.club!.squad, state.lineup!)) show('opponent'); };
+  byId('lineup-back').onclick = () => { if (lineupReturn) lineupReturn(); else show('club'); };
+  byId('lineup-next').onclick = () => {
+    if (validateLineup(state.club!.squad, state.lineup!)) return;
+    if (lineupReturn) lineupReturn(); else show('opponent');
+  };
   byId('opponent-back').onclick = () => show('lineup');
   byId('start').onclick = () => onStart();
 
@@ -335,7 +344,23 @@ export function initSetup(onStart: () => void) {
   return {
     state,
     /** 打开赛前浮层：没选过球队从第 1 步开始，否则直接到第 3 步。 */
-    open(step?: 'club' | 'lineup' | 'opponent') { show(step ?? (state.club ? 'opponent' : 'club')); },
+    open(step?: 'club' | 'lineup' | 'opponent') {
+      lineupReturn = null;
+      byId('lineup-back').textContent = '‹ 球队';
+      byId('lineup-next').textContent = '下一步 ›';
+      show(step ?? (state.club ? 'opponent' : 'club'));
+    },
+    /** 赛季模式：编辑某队阵容，返回/完成时调用 done。 */
+    editLineup(club: Club, done: () => void) {
+      state.club = club;
+      state.lineup = loadLineup(club);
+      store.set('pf-club', club.id);
+      selected = null;
+      lineupReturn = done;
+      byId('lineup-back').textContent = '‹ 返回';
+      byId('lineup-next').textContent = '完成';
+      show('lineup');
+    },
     rerender() { if (!byId('step-lineup').hidden) renderLineup(); },
   };
 }

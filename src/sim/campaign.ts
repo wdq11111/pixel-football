@@ -5,7 +5,7 @@ import { autoLineup, teamSetup } from './roster';
 import type { Lineup } from './roster';
 import type { TeamSetup } from './types';
 import {
-  currentRound, fixtureSeed, needsPens, newSeason, pending, record, simulateGame,
+  currentRound, fixtureSeed, fixtureSetups, needsPens, newSeason, pending, record, simulateGame,
 } from './season';
 import type { Fixture, Result, Season, SeasonLevel } from './season';
 
@@ -28,7 +28,7 @@ export function teamFor(s: Season, id: string, playerLineup?: Lineup): { setup: 
 /** 后台模拟一场（0 队 = 主队）。 */
 export function simulateFixture(s: Season, f: Fixture, playerLineup?: Lineup): Result {
   const h = teamFor(s, f.home, playerLineup), a = teamFor(s, f.away, playerLineup);
-  return simulateGame(fixtureSeed(s, f), [h.setup, a.setup], [h.ids, a.ids], needsPens(s, f)).result;
+  return simulateGame(fixtureSeed(s, f), fixtureSetups(f, h.setup, a.setup), [h.ids, a.ids], needsPens(s, f)).result;
 }
 /** 模拟当前轮次所有未赛场次（含玩家那场）并推进。返回模拟的场数。 */
 export function playRound(s: Season, playerLineup?: Lineup): number {

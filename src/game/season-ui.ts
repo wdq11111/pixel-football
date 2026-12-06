@@ -7,6 +7,7 @@ import { clubIds, seasonClubs } from '../sim/campaign';
 import {
   aggregate, currentRound, deserializeSeason, fixtureSeed, needsPens, pending, playerFixture, playerOutcome,
   roundName, shootoutScore, stageName, stageOf, table,
+  playerSetups,
 } from '../sim/season';
 import type { Fixture, Result, Season, SeasonLevel, Tie } from '../sim/season';
 import {
@@ -649,7 +650,7 @@ export function initSeasonUI(api: Api) {
       season: s, fixture: f, player: mine(), opponent: clubIn(oppId),
       venue: stageOf(f.round) === 'final' ? 'neutral' : home ? 'home' : 'away',
       title: roundName(f.round), level: opponentLevel(c), seed: fixtureSeed(s, f), pens: needsPens(s, f),
-      lineups: [a.lineup, b.lineup], teams: [a.setup, b.setup], deck: [...c.deck],
+      lineups: [a.lineup, b.lineup], teams: playerSetups(f, home, a.setup, b.setup), deck: [...c.deck],
       done: result => { finish(f, result, before); },
       back: () => openHub(),
       openDeck: careerDeck,

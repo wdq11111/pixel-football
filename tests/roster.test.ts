@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { formations } from '../src/sim/model';
 import {
-  ENGINE_SCALE, FIT_PENALTY, autoLineup, cardKeys, effective, engineAttributes, fitOf, lineupScore, makeCard, overallOf,
+  ENGINE_SCALES, FIT_PENALTY, autoLineup, cardKeys, effective, engineAttributes, fitOf, lineupScore, makeCard, overallOf,
   rarityOf, rolesOf, teamSetup, validateLineup,
 } from '../src/sim/roster';
 import type { Lineup, PlayerCard, PlayerRow, Pos } from '../src/sim/roster';
@@ -73,7 +73,10 @@ test('验收 4：5 种阵型自动选阵合法，任意首发↔替补/看台交
   }
 });
 
-const scale = (v: number) => Math.min(99, Math.max(0, Math.floor(50 + (v - 50) * ENGINE_SCALE + 0.5)));
+// 第 7 步攻防分开校准（polish-v1.md B1）：进攻组 ENGINE_SCALES.attack，防守组 ENGINE_SCALES.defense。
+const scaleBy = (k: number) => (v: number) => Math.min(99, Math.max(0, Math.floor(50 + (v - 50) * k + 0.5)));
+const scale = scaleBy(ENGINE_SCALES.defense);
+const att = scaleBy(ENGINE_SCALES.attack);
 
 test('验收 5：换算与 C1 一致（含校准系数）；勉强/不适合位置有效属性低 4/10（速度、体能除外）', () => {
   const squad = fixture();
@@ -81,11 +84,11 @@ test('验收 5：换算与 C1 一致（含校准系数）；勉强/不适合位�
     const e = engineAttributes(c);
     const a = c.attrs;
     const near = (x: number, y: number, tol = 1) => assert.ok(Math.abs(x - y) <= tol, `${c.name} ${x} vs ${y}`);
-    assert.equal(e.pace, scale(a.pac)); assert.equal(e.shooting, scale(a.sho)); assert.equal(e.passing, scale(a.pas));
-    assert.equal(e.dribbling, scale(a.dri)); assert.equal(e.stamina, scale(a.sta)); assert.equal(e.defending, scale(a.def));
+    assert.equal(e.pace, att(a.pac)); assert.equal(e.shooting, att(a.sho)); assert.equal(e.passing, att(a.pas));
+    assert.equal(e.dribbling, att(a.dri)); assert.equal(e.stamina, scale(a.sta)); assert.equal(e.defending, scale(a.def));
     assert.equal(e.goalkeeping, scale(a.gk));
-    near(e.vision, scale((2 * a.pas + a.dri) / 3));
-    assert.ok(Math.abs(e.acceleration - scale(a.pac)) <= 3 && Math.abs(e.tackling - scale(a.def)) <= 3);
+    near(e.vision, att((2 * a.pas + a.dri) / 3));
+    assert.ok(Math.abs(e.acceleration - att(a.pac)) <= 4 && Math.abs(e.tackling - scale(a.def)) <= 3);
     if (c.pos === 'GK') assert.equal(e.positioning, scale(a.gk - 2));
     if (c.pos !== 'GK') {
       const good = c.pos === 'DF' ? 'DF' : c.pos === 'MF' ? 'MF' : 'FW';
@@ -97,7 +100,7 @@ test('验收 5：换算与 C1 一致（含校准系数）；勉强/不适合位�
       for (const k of ['sho', 'pas', 'dri', 'def'] as const) assert.equal(g[k] - o[k], FIT_PENALTY.ok, k);
       assert.equal(g.pac, o.pac); assert.equal(g.sta, o.sta);
       const ge = engineAttributes(c, good); const oe = engineAttributes(c, okRole);
-      assert.equal(ge.shooting, scale(g.sho)); assert.equal(oe.shooting, scale(o.sho));
+      assert.equal(ge.shooting, att(g.sho)); assert.equal(oe.shooting, att(o.sho));
       assert.equal(ge.pace, oe.pace);
       if (badRole) {
         const b = effective(c, badRole);

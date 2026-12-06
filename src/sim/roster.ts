@@ -153,6 +153,10 @@ export function effective(card: PlayerCard, role: Role | null = null): CardAttrs
 
 /** C1 校准系数：v → 50 + (v − 50)·k。 */
 export const ENGINE_SCALE = 0.65;
+/** 第 7 步（规格 polish-v1.md B1）：攻防分开校准。进攻组放大拉开强弱差，防守组保持 0.65 免得强队互踢太闷。 */
+export const ENGINE_SCALES = { attack: 1.1, defense: 0.85 };
+const attackKeys = new Set<string>(['pace', 'acceleration', 'shooting', 'passing', 'dribbling', 'vision']);
+export const scaleOf = (key: string) => attackKeys.has(key) ? ENGINE_SCALES.attack : ENGINE_SCALES.defense;
 const strengthShift: Partial<Record<Style, number>> = { stopper: 10, target: 10, anchor: 5, box: 5, winger: -6, attacker: -6 };
 
 /** C1：卡片 → 引擎 12 项属性。 */
@@ -169,7 +173,7 @@ export function engineAttributes(card: PlayerCard, role: Role | null = null): At
     goalkeeping: e.gk,
   };
   const out = {} as Attributes;
-  for (const k of attributes) out[k] = clamp(round(50 + (raw[k] - 50) * ENGINE_SCALE), 0, 99);
+  for (const k of attributes) out[k] = clamp(round(50 + (raw[k] - 50) * scaleOf(k)), 0, 99);
   return out;
 }
 

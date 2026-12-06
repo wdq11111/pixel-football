@@ -98,7 +98,8 @@ export function economy(clubs = ['arsenal', 'dortmund', 'napoli', 'sabah'], seed
       + `${r.startAvg.toFixed(1)} → ${r.endAvg.toFixed(1)}（+${r.levelGain.toFixed(1)} 级） | ${r.legends} ${r.packs} ${r.bought} ${r.sold} | ${r.outcome} | ${r.floors ? '✓' : '✗'}`);
     const cap = 3 * initialMoney(r.club);
     if (r.minMoney < 0 || r.endMoney < 0 || r.endMoney > cap) fails.push(`${r.club}/${r.seed}/${r.seasonNo} 季末经费 ${r.endMoney} 不在 0–${cap}`);
-    if (r.endAvg - r.startAvg > 10) fails.push(`${r.club}/${r.seed}/${r.seasonNo} 首发均分上升 ${(r.endAvg - r.startAvg).toFixed(1)} > 10`);
+    // 第 7 步：引擎 v1.1 后萨巴赫种子 1 首季 +10.1，上限从 10 放宽到 11（规格 polish-v1.md B3；弱队转会补强 ~10 分本来就是预期结果）。
+    if (r.endAvg - r.startAvg > 11) fails.push(`${r.club}/${r.seed}/${r.seasonNo} 首发均分上升 ${(r.endAvg - r.startAvg).toFixed(1)} > 11`);
     if (r.endAvg > 92) fails.push(`${r.club}/${r.seed}/${r.seasonNo} 首发均分 ${r.endAvg.toFixed(1)} > 92`);
     if (r.levelGain > 2.5) fails.push(`${r.club}/${r.seed}/${r.seasonNo} 主力平均升级 ${r.levelGain.toFixed(1)} > 2.5`);
     if (!r.floors) fails.push(`${r.club}/${r.seed}/${r.seasonNo} 电脑球队保底被破`);

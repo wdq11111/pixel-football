@@ -5,7 +5,7 @@ import { random } from './model';
 import { autoLineup, validateLineup, lineupErrors } from './roster';
 import type { Lineup } from './roster';
 import {
-  currentRound, fixtureSeed, needsPens, pending, record, rngOf, simulateGame,
+  currentRound, fixtureSeed, fixtureSetups, needsPens, pending, record, rngOf, simulateGame,
 } from './season';
 import type { Detail, Fixture, Result, SeasonLevel } from './season';
 import { seasonClubs } from './campaign';
@@ -199,7 +199,7 @@ export const opponentLevel = (c: Career): SeasonLevel =>
 export function careerSimulate(c: Career, f: Fixture): Result {
   const h = careerTeam(c, f.home), a = careerTeam(c, f.away);
   const detailTeam = f.home === c.club ? 0 : f.away === c.club ? 1 : undefined;
-  return simulateGame(fixtureSeed(c.season, f), [h.setup, a.setup], [h.ids, a.ids], needsPens(c.season, f), detailTeam).result;
+  return simulateGame(fixtureSeed(c.season, f), fixtureSetups(f, h.setup, a.setup), [h.ids, a.ids], needsPens(c.season, f), detailTeam).result;
 }
 
 /** 记录一场并做经营结算。返回报告行（玩家那场的赛后更新 + 晋级奖金）。 */

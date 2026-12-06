@@ -105,7 +105,11 @@ test('验收 8：玩家每轮一场直到出局；轮次名；存档校验', () 
   for (let r = 1; r <= 17; r++) assert.ok(mine.filter(f => f.round === r).length <= 1);
   for (let r = 1; r <= 8; r++) assert.equal(mine.filter(f => f.round === r).length, 1);
   const lastRound = Math.max(...mine.map(f => f.round));
-  for (let r = 9; r <= lastRound; r++) assert.equal(mine.filter(f => f.round === r).length, 1, `第 ${r} 轮`);
+  // 联赛前 8 名直接进 16 强，不踢第 9、10 轮附加赛。
+  const direct = s.league!.indexOf(s.club) < 8;
+  for (let r = 9; r <= lastRound; r++) {
+    assert.equal(mine.filter(f => f.round === r).length, direct && r <= 10 ? 0 : 1, `第 ${r} 轮`);
+  }
   const expect: Record<string, number> = { 冠军: 17, 亚军: 17, 半决赛出局: 16, '8 强出局': 14, '16 强出局': 12, 附加赛出局: 10 };
   if (outcome in expect) assert.equal(lastRound, expect[outcome]); else assert.equal(lastRound, 8);
   // 推进中途：未出局时当前轮次一定有玩家那场。

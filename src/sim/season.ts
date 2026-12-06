@@ -303,6 +303,31 @@ export function detailFromState(state: State, ids: readonly string[], t: Team, s
 }
 
 /** 后台模拟一场（E2）：0 队 = 主队，不出牌、不下指令。 */
+/** 第 7 步主场优势（规格 polish-v1.md B2）：主队全部引擎属性（体能除外）+HOME_BOOST，上限 99。 */
+export const HOME = { boost: 3 };
+export function withHome(setup: TeamSetup, boost = HOME.boost): TeamSetup {
+  if (!boost) return setup;
+  return {
+    ...setup,
+    players: setup.players.map(p => {
+      const attributes = { ...p.attributes };
+      for (const k of Object.keys(attributes) as (keyof typeof attributes)[]) {
+        if (k !== 'stamina') attributes[k] = clamp(attributes[k] + boost, 0, 99);
+      }
+      return { ...p, attributes };
+    }),
+  };
+}
+/** 一场赛季比赛的两队设置（0 = 主队）：决赛中立场地不加主场优势。 */
+export const fixtureSetups = (f: Pick<Fixture, 'round'>, home: TeamSetup, away: TeamSetup): [TeamSetup, TeamSetup] =>
+  [stageOf(f.round) === 'final' ? home : withHome(home), away];
+
+/** 玩家亲自踢的那场（引擎 0 队 = 玩家）：主场优势加在真正的主队身上，与后台模拟同一规则。 */
+export function playerSetups(f: Pick<Fixture, 'round'>, playerHome: boolean, player: TeamSetup, opponent: TeamSetup): [TeamSetup, TeamSetup] {
+  const [h, a] = fixtureSetups(f, playerHome ? player : opponent, playerHome ? opponent : player);
+  return playerHome ? [h, a] : [a, h];
+}
+
 export function simulateGame(seed: number, setups: readonly [TeamSetup, TeamSetup],
   ids: readonly [readonly string[], readonly string[]], pens?: (score: [number, number]) => boolean, detailTeam?: Team) {
   const sim = new Simulation({ seed, teams: setups });

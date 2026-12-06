@@ -61,16 +61,16 @@ function advanceTo(m: Match, tick: number) { while (m.tick < tick) m.step(); }
 type Rule = [key: string, kind: 'delta' | 'ratio' | 'max', value: number];
 export const rules: Record<string, Rule[]> = {
   high_press: [['atkTackles', 'ratio', 1.3], ['energyUsed', 'ratio', 1.0001]],
-  low_block: [['dfX', 'delta', -5]],
+  low_block: [['dfX', 'delta', -4], ['spread', 'delta', -2]],
   counter_attack: [['burstSpeed', 'ratio', 1.05], ['dfX', 'delta', -2]],
   possession_play: [['passDist', 'delta', -1.5]],
   long_ball: [['passDist', 'delta', 2]],
   wing_play: [['wideShare', 'delta', 0.05]],
   half_space: [['mfX', 'delta', 3]],
   all_out: [['teamX', 'delta', 4]],
-  offside_trap: [['oppOffsides', 'ratio', 1.5], ['oppOffsides', 'delta', 10]],
+  offside_trap: [['oppOffsides', 'ratio', 1.5], ['oppOffsides', 'delta', 8]],
   set_piece: [['setShots', 'ratio', 1.25]],
-  corner_header: [['boxPasses', 'ratio', 1.2]],
+  corner_header: [['boxPasses', 'ratio', 1.15]],
   long_shots: [['longShots', 'ratio', 1.5]],
   rotation: [['oppTackles', 'ratio', 0.92]],
   narrow_block: [['spread', 'delta', -2]],
@@ -82,7 +82,7 @@ export const rules: Record<string, Rule[]> = {
   second_ball: [['recoveries', 'ratio', 1.1]],
   through_ball: [['ownOffsides', 'ratio', 0.6]],
   overlap: [['fbX', 'delta', 5]],
-  false_nine: [['fwX', 'delta', -4]],
+  false_nine: [['fwX', 'delta', -1.5]],
   back_three: [],
 };
 

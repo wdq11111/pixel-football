@@ -234,6 +234,9 @@ export class Match {
       const marker = this.markerFor(team)!;
       side.active.push({ card: id, started: tick, expires: tick + card.durationTicks, marker: marker.id, target: targetPlayerId! });
       this.engine({ type: 'playerInstruction', team, playerId: marker.id, kind: 'man_mark', targetPlayerId });
+      if (Object.keys(card.effects).length) {
+        this.engine({ type: 'addModifier', team, modifier: { id: card.id, durationTicks: card.durationTicks, effects: card.effects } });
+      }
     } else {
       const modifierId = card.group ?? card.id;
       side.active = side.active.filter(a => (cardById[a.card].group ?? a.card) !== modifierId);

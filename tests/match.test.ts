@@ -158,7 +158,7 @@ test('验收 8：一次性卡待命→本队定位球触发→到期；同组顶
   g.step();
   assert.deepEqual(g.state.sides[0].active.map(a => a.card), ['low_block']);
   assert.equal(g.sim.state.modifiers[0].length, 1);
-  assert.equal(g.sim.state.bonuses[0].line, -8);
+  assert.equal(g.sim.state.bonuses[0].line, -5);
 
   // 三中卫变阵：到期改回；期间手动改阵型则不改回
   const f = new Match(opts(5, { decks: [['back_three', ...deck.slice(0, 7)], deck] }));

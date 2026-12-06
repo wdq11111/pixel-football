@@ -289,7 +289,7 @@ export class Simulation {
       * (own ? 1 : 0.84) + b.y * 0.27;
 
     if (p.role === 'GK') {
-      x = (-49 + clamp((bx + X) / 24, 0, 2.5) + 5 * bonus('keeper')) * d;
+      x = (-49 + clamp((bx + X) / 24, 0, 2.5) + 4 * bonus('keeper')) * d;
       y = clamp(b.y * 3.5 / Math.max(6, bx + X), -4.8, 4.8);
     } else if (p.role === 'DF') {
       x += ((level[t.defensiveLine] - 1) * 7 + bonus('line')) * d;
@@ -302,8 +302,7 @@ export class Simulation {
       const falseNine = bonus('falseNine');
       const halfSpace = bonus('halfSpace');
       if (fullbacks && p.role === 'DF' && Math.abs(anchor.y) >= 14) x += 14 * fullbacks * d;
-      if (falseNine && p.role === 'FW') x -= 10 * falseNine * d;
-      if (falseNine && (p.role === 'AM' || p.role === 'MF')) x += 4 * falseNine * d;
+      if (falseNine && p.role === 'FW' && bx < 0) x -= 10 * falseNine * d;
       if (halfSpace && (p.role === 'MF' || p.role === 'AM' || p.role === 'DM')) {
         x += 6 * halfSpace * d;
         y += ((anchor.y * d >= 0 ? 13 : -13) - y) * 0.5 * clamp(halfSpace, 0, 1);
@@ -493,7 +492,6 @@ export class Simulation {
     const breakaway = counterBonus > 0 && s.tick - s.gainTick < 85 + 60 * counterBonus;
     const passLength = bonus('passLength');
     const wide = bonus('wide');
-    const beatTrap = bonus('beatTrap');
     const setPlay = bonus('setPlay');
     const setPiece = setPlay > 0 && (s.entry === 'corner' || s.entry === 'free_kick' || s.entry === 'indirect_free_kick');
     const cross = Math.abs(p.y) > 14 ? bonus('cross') : 0;
@@ -519,7 +517,6 @@ export class Simulation {
         t.style === 'direct' ? dist * 0.0032 + advance * 0.002 : counter ? advance * 0.0038 : 0;
       if (passLength) style += passLength * (dist - 15) * 0.004;
       if (wide && Math.abs(qy) > 18) style += 0.06 * wide;
-      if (beatTrap && advance > 12) style += 0.04 * beatTrap;
       if (setPiece && qx * side > 36) style += 0.15 * setPlay;
       if (cross && qx * side > 36 && Math.abs(qy) < 20) style += 0.22 * cross;
       if (safe) style -= safe * (risk * 0.2 + Math.max(0, dist - 20) * 0.004);
@@ -629,7 +626,7 @@ export class Simulation {
     const power = length(b.vx, b.vy);
     const rating = this.rating(gk, 'goalkeeping') * fatigue(gk);
     const chance = clamp(1.13 + rating * 0.008 - gap * 0.137 - height * 0.075 - power * 0.012
-      + 0.06 * this.bonus(team, 'keeper'), 0.08, 0.97);
+      + 0.12 * this.bonus(team, 'keeper'), 0.08, 0.97);
     if (random(s) >= chance) return;
     s.totals[shooter.team].onTarget++;
     const caught = random(s) < clamp(0.40 + rating * 0.005 - gap * 0.047, 0.17, 0.92);

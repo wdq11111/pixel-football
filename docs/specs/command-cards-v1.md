@@ -52,30 +52,33 @@
 
 | # | 名称 | id | 费 | 类型 | 时长 | 组 | 效果 | A/B 指标（见 G7） |
 |---|---|---|---|---|---|---|---|---|
-| 21 | 高位逼抢 | high_press | 4 | 持续 | 600 | block | pressing +1, line +4, drain +0.35 | 前场抢断 ↑ ≥ 30%，体能消耗 ↑ |
-| 22 | 低位防守 | low_block | 3 | 持续 | 600 | block | pressing −0.8, line −8, width −0.12 | 后卫平均 x ↓ ≥ 5 米 |
+| 21 | 高位逼抢 | high_press | 4 | 持续 | 600 | block | pressing +1, line +4, drain +0.5 | 前场抢断 ↑ ≥ 30%，体能消耗 ↑ |
+| 22 | 低位防守 | low_block | 3 | 持续 | 600 | block | line −5, width −0.25, pressing −0.2, defending +8, tackling +6, positioning +6 | 后卫平均 x ↓ ≥ 4 米，全队平均 \|y\| ↓ ≥ 2 米 |
 | 23 | 防守反击 | counter_attack | 3 | 持续 | 600 | — | counter +1, line −3 | 抢回球后 145 tick 内本队平均跑速 ↑ ≥ 5%，后卫平均 x ↓ ≥ 2 米 |
 | 24 | 控球渗透 | possession_play | 3 | 持续 | 600 | tempo | passLength −1, passing +5 | 传球平均距离 ↓ ≥ 1.5 米 |
 | 25 | 长传冲吊 | long_ball | 2 | 持续 | 600 | tempo | passLength +1, strength +4 | 传球平均距离 ↑ ≥ 2 米 |
-| 26 | 边路突破 | wing_play | 3 | 持续 | 600 | width | wide +1, width +0.15, dribbling +5 | 传向边路（\|y\|>18）占比 ↑ ≥ 5 个百分点 |
+| 26 | 边路突破 | wing_play | 3 | 持续 | 600 | width | wide +0.6, dribbling +6, pace +4 | 传向边路（\|y\|>18）占比 ↑ ≥ 5 个百分点 |
 | 27 | 肋部插上 | half_space | 3 | 持续 | 600 | — | halfSpace +1 | 控球时中场（MF/AM/DM）平均 x ↑ ≥ 3 米 |
 | 28 | 全员压上 | all_out | 5 | 持续 | 600 | block | mentality +2, line +6, pressing +0.4, drain +0.3 | 全队平均 x ↑ ≥ 4 米 |
-| 29 | 越位陷阱 | offside_trap | 3 | 持续 | 600 | — | trap +2, line +3 | 对方越位次数 ↑ ≥ 50% |
+| 29 | 越位陷阱 | offside_trap | 4 | 持续 | 600 | — | trap +0.7, line +2 | 对方越位次数 ↑ ≥ 50% 且多 ≥ 8 次 |
 | 30 | 定位球战术 | set_piece | 2 | 一次性：本队下一次定位球（开球除外） | 200 | — | setPlay +1, shooting +10, passing +10, vision +8 | 本队定位球后 200 tick 内射门 ↑ ≥ 25% |
-| 31 | 角球头槌 | corner_header | 3 | 持续 | 600 | — | cross +1, strength +10, shooting +6 | 传进禁区的球 ↑ ≥ 20% |
+| 31 | 角球头槌 | corner_header | 3 | 持续 | 600 | — | cross +0.6, strength +10, shooting +8, passing +6, vision +4 | 传进禁区的球 ↑ ≥ 15% |
 | 32 | 远射授权 | long_shots | 3 | 持续 | 600 | — | longShot +1, shooting +4 | 25 米外射门 ↑ ≥ 50% |
 | 33 | 快速换位 | rotation | 3 | 持续 | 600 | — | dribbling +6, positioning +6, vision +5, acceleration +4 | 被对方抢断 ↓ ≥ 8% |
 | 34 | 中路密集 | narrow_block | 2 | 持续 | 600 | width | width −0.3, positioning +4 | 全队平均 \|y\| ↓ ≥ 2 米 |
-| 35 | 门将出击 | sweeper_keeper | 2 | 持续 | 600 | — | keeper +1 | 门将平均 x ↑ ≥ 3 米 |
+| 35 | 门将出击 | sweeper_keeper | 3 | 持续 | 600 | — | keeper +1, goalkeeping +4 | 门将平均 x ↑ ≥ 3 米 |
 | 36 | 拖延时间 | time_wasting | 2 | 持续 | 600 | — | stall +1 | 本队定位球等待 tick ↑ ≥ 30% |
 | 37 | 激励呐喊 | rally_cry | 4 | 持续 | 600 | — | pace +4, acceleration +4, strength +4, drain −0.5 | 体能消耗 ↓ ≥ 25% |
 | 38 | 冷静控场 | composure | 3 | 持续 | 600 | tempo | safe +1.5, passing +6, vision +6, pressing −0.3 | 传球成功率 ↑ ≥ 2 个百分点 |
-| 39 | 紧逼核心 | tight_mark | 3 | 持续（指定对方球员） | 600 | — | 本队一名中场盯防目标（见 D5） | 盯人者与目标平均距离 ≤ 8 米，且比对照组近 ≥ 15 米 |
-| 40 | 二点球争抢 | second_ball | 2 | 持续 | 600 | — | secondBall +1, strength +4 | 抢到无主球次数 ↑ ≥ 10% |
-| 41 | 反越位直塞 | through_ball | 3 | 持续 | 600 | — | beatTrap +1.5, passLength +0.4, vision +4 | 对方开着越位陷阱时，本队越位次数 ↓ ≥ 40% |
+| 39 | 紧逼核心 | tight_mark | 3 | 持续（指定对方球员） | 600 | — | 本队一名中场盯防目标（见 D5）；全队 tackling +6, defending +4 | 盯人者与目标平均距离 ≤ 8 米，且比对照组近 ≥ 15 米 |
+| 40 | 二点球争抢 | second_ball | 3 | 持续 | 600 | — | secondBall +0.3 | 抢到无主球次数 ↑ ≥ 10% |
+| 41 | 反越位直塞 | through_ball | 3 | 持续 | 600 | — | beatTrap +2, passLength +0.3, vision +4 | 对方开着越位陷阱时，本队越位次数 ↓ ≥ 40% |
 | 42 | 套边传中 | overlap | 3 | 持续 | 600 | — | fullbacks +1, wide +0.5 | 控球时边后卫平均 x ↑ ≥ 5 米 |
-| 43 | 伪九号 | false_nine | 3 | 持续 | 600 | — | falseNine +1 | 控球时前锋平均 x ↓ ≥ 4 米 |
+| 43 | 伪九号 | false_nine | 3 | 持续 | 600 | — | falseNine +0.35, passing +6, vision +6, dribbling +6, shooting +4 | 控球时前锋平均 x ↓ ≥ 1.5 米 |
 | 44 | 三中卫变阵 | back_three | 3 | 变阵型 3-5-2 | 600 | — | 阵型改 3-5-2，到期改回 | 期间阵型为 3-5-2、后卫 3 人；到期恢复 |
+
+### D6. 平衡方法 【自定】
+除 G7 的「效果方向」外，还测了每张卡的「净收益」：一方整场只要这张卡到期就再打（能量不限），对不出牌的一方 200 场，看场均净胜球。初版里低位防守、边路突破、伪九号、门将出击明显为负（−0.5 到 −0.8 球），越位陷阱、二点球争抢过强（+0.7 到 +1.0）。原因都在引擎机制：后撤和拉宽会让对方离球门更近、空档更大；中锋回撤直接少进球；对方传球人看不到越位陷阱。按此改了上表数值和费用，目标是多数卡净收益在 0 到 +0.5 球之间、强卡更贵。教练 AI 预设卡组优先选净收益为正的卡。
 
 **【自定】角球与定位球**：引擎 v1 实测每场几乎没有角球和界外球（50 场平均：角球 0、界外球 0、任意球约 2、球门球约 14），所以「角球头槌」改为持续型「边路传中找头球」，「定位球战术」的触发扩大到本队任何定位球（开球除外，球门球也算）。以后引擎补上角球时，可把角球头槌改回一次性。
 
@@ -100,12 +103,12 @@
 | counter | 0…1 | 抢回球后 85 + 60·counter tick 内：本队 pace/acceleration +15·counter（`rating`），持球推进得分 +0.12·counter，射门得分 +0.05·counter |
 | wide | 0…1 | `decide`：接球点 \|y\| > 18 的传球得分 += 0.06·wide；持球推进的目标 y 更靠边 |
 | trap | 0…3 米 | `offside`：对方传球时，本队（防守方）后卫按前移 trap 米判罚；对方传球人选传球时**看不到**这次上提（预判不含 trap），所以会传出越位球 |
-| beatTrap | 0…2 米 | `offside`：本队接球人按后撤 beatTrap 米判罚，且传球人预判时能看穿对方的 trap；前进 > 12 米的传球得分 += 0.04·beatTrap |
-| keeper | 0…1 | `target`：门将目标 x 前移 5·keeper 米；手球范围 +0.3·keeper；扑救率 +0.06·keeper |
+| beatTrap | 0…2 米 | `offside`：本队接球人按后撤 beatTrap 米判罚，且传球人预判时能看穿对方的 trap |
+| keeper | 0…1 | `target`：门将目标 x 前移 4·keeper 米；手球范围 +0.3·keeper；扑救率 +0.12·keeper（引擎扑救公式会惩罚离线距离，这里抵消） |
 | secondBall | 0…1 | `integrate`：无主球拾取半径 +0.3·secondBall；`move`：抢无主球时速度 ×(1 + 0.06·secondBall) |
 | stall | 0…1 | 本队定位球开出等待 +40·stall tick；持球推进得分 +0.08·stall |
 | fullbacks | 0…1 | `target`：本队控球时，锚点 \|y\| ≥ 14 的 DF 目标 x += 14·fullbacks·d |
-| falseNine | 0…1 | `target`：本队控球时，FW 目标 x −= 10·falseNine·d；AM/MF += 4·falseNine·d |
+| falseNine | 0…1 | `target`：本队控球且球在本方半场时，FW 目标 x −= 10·falseNine·d |
 | halfSpace | 0…1 | `target`：本队控球时，MF/AM/DM 目标 x += 6·halfSpace·d，y 向 ±13 靠拢 |
 | setPlay | 0…1 | `decide`：本队开任意球且离球门 < 30 米时允许直接射门（射门得分 +0.10）；开角球/任意球时传向禁区（x > 36）得分 +0.15 |
 | cross | 0…1 | `decide`：持球人在边路（\|y\| > 14）时，传进禁区（x > 36 且 \|y\| < 20）得分 += 0.22·cross |

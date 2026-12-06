@@ -135,3 +135,57 @@ export function leagueDraw(teams: readonly DrawTeam[], seed: number): LeagueGame
   }
   throw new Error('抽签失败');
 }
+
+// ———————————————————————— 比赛结果与积分榜（C 节） ————————————————————————
+
+export interface Result {
+  /** [主队, 客队] */
+  score: [number, number];
+  yellows: [number, number];
+  reds: [number, number];
+  /** 进球人卡片 id（第 6 步用），[主队, 客队]。 */
+  scorers: [string[], string[]];
+  /** 点球大战（只在需要时有）：每脚是否罚进，[主队, 客队]。 */
+  pens?: { kicks: [boolean[], boolean[]]; first: 0 | 1 };
+}
+export interface Row {
+  id: string; played: number; won: number; drawn: number; lost: number; gf: number; ga: number; gd: number; pts: number;
+  awayGf: number; awayWon: number; oppPts: number; oppGd: number; oppGf: number; discipline: number;
+}
+/** 11 条排名规则的字段与方向（1 = 大者在前，−1 = 小者在前）；最后一条系数由 rank 决定。 */
+export const tiebreaks: readonly [keyof Row, 1 | -1][] = [
+  ['pts', 1], ['gd', 1], ['gf', 1], ['awayGf', 1], ['won', 1], ['awayWon', 1],
+  ['oppPts', 1], ['oppGd', 1], ['oppGf', 1], ['discipline', -1],
+];
+
+/** 积分榜：teams 全部球队 id，games 联赛阶段比赛（没有 result 的不计），rank(id) 越小系数越高。 */
+export function standings(teams: readonly string[], games: readonly { home: string; away: string; result?: Result }[],
+  rank: (id: string) => number): Row[] {
+  const rows = new Map<string, Row>(teams.map(id => [id, {
+    id, played: 0, won: 0, drawn: 0, lost: 0, gf: 0, ga: 0, gd: 0, pts: 0,
+    awayGf: 0, awayWon: 0, oppPts: 0, oppGd: 0, oppGf: 0, discipline: 0,
+  }]));
+  const opps = new Map<string, string[]>(teams.map(id => [id, []]));
+  for (const g of games) {
+    if (!g.result) continue;
+    const { score, yellows, reds } = g.result;
+    ([[g.home, 0], [g.away, 1]] as const).forEach(([id, side]) => {
+      const r = rows.get(id)!;
+      const f = score[side], a = score[1 - side];
+      r.played++; r.gf += f; r.ga += a;
+      if (f > a) r.won++; else if (f === a) r.drawn++; else r.lost++;
+      if (side === 1) { r.awayGf += f; if (f > a) r.awayWon++; }
+      r.discipline += yellows[side] + 3 * reds[side];
+      opps.get(id)!.push(side === 0 ? g.away : g.home);
+    });
+  }
+  for (const r of rows.values()) { r.gd = r.gf - r.ga; r.pts = 3 * r.won + r.drawn; }
+  for (const r of rows.values()) for (const o of opps.get(r.id)!) {
+    const x = rows.get(o)!;
+    r.oppPts += x.pts; r.oppGd += x.gd; r.oppGf += x.gf;
+  }
+  return [...rows.values()].sort((a, b) => {
+    for (const [k, dir] of tiebreaks) if (a[k] !== b[k]) return ((b[k] as number) - (a[k] as number)) * dir;
+    return rank(a.id) - rank(b.id);
+  });
+}

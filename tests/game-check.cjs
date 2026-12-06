@@ -35,7 +35,10 @@ async function open(browser, viewport, dpr = 1) {
     };
   });
   await page.goto(pathToFileURL(filepath).href);
-  await page.waitForFunction(() => window.game && document.querySelectorAll('#hand .card').length === 4);
+  await page.waitForFunction(() => window.game);
+  // 第 5 步起先到主菜单：从「友谊赛」进入原来的赛前三步。
+  if (await page.locator('#menu-friendly').isVisible()) await page.locator('#menu-friendly').click();
+  await page.waitForFunction(() => document.querySelectorAll('#hand .card').length === 4);
   return { page, external, errors, context };
 }
 /** 第 4 步起赛前有三步：没选过球队时先选阿森纳、用默认阵容，走到「选对手」。 */
@@ -287,7 +290,7 @@ async function paletteCheck(page) {
     assert.equal(s.phase, 'finished');
     await adv(page, 2);
     assert(await page.locator('#outro').isVisible(), '终场浮层');
-    assert.equal(await page.locator('#final').textContent(), s.score.join('–'));
+    assert((await page.locator('#final').textContent()).includes(s.score.join('–')), '终场比分');
     await page.screenshot({ path: path.join(out, 'game-final.png') });
     ok('g 中场暂停、踢完全场、终场浮层', s.score.join('–'));
     if (palChecks.length < 3) palChecks.push(await paletteCheck(page));

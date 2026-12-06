@@ -359,7 +359,8 @@ export function initSeasonUI(api: Api) {
   function summary(round: number, before: Map<string, number>) {
     const s = season!;
     const list = el('div', 'round-list');
-    for (const f of s.fixtures.filter(x => x.round === round)) {
+    const isMine = (f: Fixture) => f.home === s.club || f.away === s.club;
+    for (const f of s.fixtures.filter(x => x.round === round).sort((a, b) => Number(isMine(b)) - Number(isMine(a)))) {
       const row = el('div', 'rr');
       if (f.home === s.club || f.away === s.club) row.classList.add('me');
       row.append(el('span', 'h', club(f.home).short), el('b', '', sc(f.result)), el('span', 'a', club(f.away).short), el('small', '', pensText(f.result)));
@@ -369,7 +370,7 @@ export function initSeasonUI(api: Api) {
     if (round <= 8) {
       const now = ranks();
       const a = before.get(s.club)!, b = now.get(s.club)!;
-      notes.push(el('p', 'note', `排名 ${a} → ${b}${a === b ? '' : a > b ? `（↑${a - b}）` : `（↓${b - a}）`}`));
+      notes.push(el('p', 'note', round === 1 ? `排名 第 ${b}` : `排名 ${a} → ${b}${a === b ? '' : a > b ? `（↑${a - b}）` : `（↓${b - a}）`}`));
     }
     const msg = stageMessage(round);
     if (msg) notes.push(el('p', 'stage-msg', msg));
@@ -391,6 +392,10 @@ export function initSeasonUI(api: Api) {
     if (round >= 10 && round % 2 === 0 || round === 17) {
       const st = stageOf(round);
       const t = s.ties.find(x => x.stage === st && (x.hi === s.club || x.lo === s.club));
+      if (!t && round === 10) {
+        const r16 = s.ties.find(x => x.stage === 'r16' && (x.hi === s.club || x.lo === s.club));
+        if (r16) return `附加赛结束，16 强对手：${club(r16.hi === s.club ? r16.lo : r16.hi).name}。`;
+      }
       if (!t?.winner) return round === 17 && s.champion ? `${club(s.champion).name} 夺得冠军！` : '';
       if (t.winner !== s.club) return st === 'final' ? '决赛告负，获得亚军。' : `${stageName[st]}出局。`;
       if (st === 'final') return '恭喜！夺得欧冠冠军！';

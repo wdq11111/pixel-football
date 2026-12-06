@@ -32,6 +32,8 @@ async function open(context) {
   });
   await page.goto(pathToFileURL(filepath).href);
   await page.waitForFunction(() => window.game);
+  // 第 5 步起先到主菜单：从「友谊赛」进入赛前三步。
+  if (await page.locator('#menu-friendly').isVisible()) await page.locator('#menu-friendly').click();
   return { page, errors, external };
 }
 const adv = (page, n) => page.evaluate(k => window.advanceGame(k), n);

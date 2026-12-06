@@ -1,5 +1,5 @@
 // 球员卡与阵容（规格 squad-v1.md B、C 节）：卡片属性/总评/稀有度、属性换算、位置适配、阵容校验、自动选阵。
-// 纯逻辑，遵守 src/sim 的确定性禁令（无 DOM、Math.random、Date、三角/指数函数）。
+// 纯逻辑，遵守 src/sim 的确定性禁令（见 docs/specs/engine-v1.md B 节）。
 import { attributes } from './types';
 import type { Attributes, Formation, Role, TeamSetup } from './types';
 import { formations, shape } from './model';
@@ -152,7 +152,7 @@ export function effective(card: PlayerCard, role: Role | null = null): CardAttrs
 }
 
 /** C1 校准系数：v → 50 + (v − 50)·k。 */
-export const ENGINE_SCALE = 0.7;
+export const ENGINE_SCALE = 0.65;
 const strengthShift: Partial<Record<Style, number>> = { stopper: 10, target: 10, anchor: 5, box: 5, winger: -6, attacker: -6 };
 
 /** C1：卡片 → 引擎 12 项属性。 */

@@ -66,7 +66,7 @@
 - strength = (e.def + e.sta) / 2 + 类型修正（stopper/target +10、anchor/box +5、winger/attacker −6、其余 0）
 - goalkeeping = e.gk
 - 全部取整并限制在 0–99。
-- **校准**：对整体加线性压缩 `v → 50 + (v − 50)·k`，**k = 0.7**（`roster.ts` 的 `ENGINE_SCALE`）。不压缩时第 1 档互踢场均只有 1.8 球（顶级门将和后卫属性远高于引擎调参时的 65 均值），k = 0.8 时 2.08，k = 0.7 时 2.23 且强弱差距仍明显（见 `reports/step4/balance.txt`）。
+- **校准**：对整体加线性压缩 `v → 50 + (v − 50)·k`，**k = 0.65**（`roster.ts` 的 `ENGINE_SCALE`）。不压缩时第 1 档互踢场均只有 1.8 球（顶级门将和后卫属性远高于引擎调参时的 65 均值）；k = 0.7 时 2.02–2.23，贴着下限；k = 0.65 时 2.27，强弱差距仍明显（皇马对萨巴赫胜率 82.5%，见 `reports/step4/balance.txt`）。
 
 ### C2. 位置适配 【自定】
 引擎里每个首发位置有角色（GK/DF/DM/MF/AM/FW，由阵型决定）。球员位置和角色的适配：

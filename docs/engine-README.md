@@ -79,3 +79,12 @@ console.assert(hashMatch(rerun) === hashMatch(match));
 - 代码：`src/render/`（纯逻辑，可在 Node 里测）= `iso.ts` 投影、`camera.ts` 镜头、`pitch.ts` 球场位图、`sprites.ts` 骨架生成像素小人、`kits.ts` 球衣、`anim.ts` 动画器、`palette.ts` 48 色；`src/game/` = 页面（`main.ts` 界面与循环、`render.ts` 绘制）。
 - 画法：所有东西先画在「美术像素」小缓冲区里（只用调色板颜色，不用半透明），再最近邻放大到屏幕；名牌在放大后用系统字体画。
 - 构建与检查：`npm run build` 同时输出 `dist/viewer.html`（第 2 步俯视调试）和 `dist/game.html`（并复制到根目录）；`npm run step3 -- sheets` 出 `reports/step3/pitch.png` 和小人动作表 `sprites.png`；`npm run game-check` 在离线 Chromium 里自动走验收 7、8，结果写 `reports/step3/game-check.txt`。
+
+## 第 4 步：球员卡与阵容
+
+规格见 `docs/specs/squad-v1.md`。打开 `game.html`：先选执教球队（2026/27 欧冠联赛阶段 36 队），再组阵（点两张卡交换，或拖到另一张上），再选对手和难度开赛。比赛里两队用真实阵容、各自球衣，头顶名牌显示球员名字。
+
+- 数据：`src/data/`（`clubs.ts` 36 队、`tier1–4.ts` 名单、`kits.ts` 球衣、`index.ts` 汇总），来源与更新方法见 `src/data/README.md`。名单取自欧足联官网报名页，能力值是估算。
+- 逻辑：`src/sim/roster.ts`（卡片属性/总评/稀有度、属性 → 引擎换算与校准系数 `ENGINE_SCALE`、位置适配、阵容校验、自动选阵、`teamSetup`）。引擎新增可选输入 `Options.teams` / `MatchOptions.teams`（18 人属性 + 开场阵型），不给时与原来逐位一致。
+- 界面：`src/game/squad.ts`（赛前三步、像素球员卡），阵容存浏览器本地（每队一份）。
+- 检查：`npm test`（新增 `teams`、`roster`、`data`、`kits`、`squad-balance` 测试）；`npm run step4 -- report` 出球队实力表 `reports/step4/clubs.txt`；`npm run step4 -- balance` 出平衡报告 `reports/step4/balance.txt`；`npm run squad-check` 在离线 Chromium 里走验收 8，结果 `reports/step4/squad-check.txt`。

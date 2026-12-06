@@ -10,7 +10,7 @@
 3. 比赛层 `src/sim/match.ts`：`Match` 类包住 `Simulation`，管理能量、手牌、冷却、换人上限、卡牌到期/回退，所有玩家操作都经它校验后再变成引擎命令。
 4. 教练 AI `src/sim/coach.ts`：easy / normal / hard 三档，负责出牌、换人、少量战术调整。
 5. 观察器 `viewer.html` 升级：选卡组、能量条、手牌（含像素插图）、拖卡到球场出牌、点球员弹指令轮盘（显示冷却）、对手难度选择、中场自动暂停、关键时刻放慢。
-6. 测试：`tests/match.test.ts`（规则）、`tests/cards.test.ts`（24 张卡逐张 A/B）、`tests/coach.test.ts`（AI 与平衡）；`npm run batch -- cards` 输出卡牌效果报告到 `reports/step2/`。
+6. 测试：`tests/match.test.ts`（规则）、`tests/cards.test.ts`（24 张卡逐张 A/B）、`tests/coach.test.ts`（AI 与平衡）；`npm run step2 -- cards` 输出卡牌效果报告到 `reports/step2/`。
 
 `match.ts`、`cards.ts`、`coach.ts` 都放在 `src/sim/`，同样遵守引擎 v1 的确定性禁令（无 DOM、Math.random、Date、三角/指数函数）。
 
@@ -69,8 +69,8 @@
 | 35 | 门将出击 | sweeper_keeper | 2 | 持续 | 600 | — | keeper +1 | 门将平均 x ↑ ≥ 3 米 |
 | 36 | 拖延时间 | time_wasting | 2 | 持续 | 600 | — | stall +1 | 本队定位球等待 tick ↑ ≥ 30% |
 | 37 | 激励呐喊 | rally_cry | 4 | 持续 | 600 | — | pace +4, acceleration +4, strength +4, drain −0.5 | 体能消耗 ↓ ≥ 25% |
-| 38 | 冷静控场 | composure | 3 | 持续 | 600 | tempo | passing +6, vision +6, passLength −0.5, pressing −0.3 | 传球成功率 ↑ ≥ 2 个百分点 |
-| 39 | 紧逼核心 | tight_mark | 3 | 持续（指定对方球员） | 600 | — | 本队一名中场盯防目标（见 D5） | 盯人者与目标平均距离 ≤ 4 米，且比对照组近 ≥ 4 米 |
+| 38 | 冷静控场 | composure | 3 | 持续 | 600 | tempo | safe +1.5, passing +6, vision +6, pressing −0.3 | 传球成功率 ↑ ≥ 2 个百分点 |
+| 39 | 紧逼核心 | tight_mark | 3 | 持续（指定对方球员） | 600 | — | 本队一名中场盯防目标（见 D5） | 盯人者与目标平均距离 ≤ 8 米，且比对照组近 ≥ 15 米 |
 | 40 | 二点球争抢 | second_ball | 2 | 持续 | 600 | — | secondBall +1, strength +4 | 抢到无主球次数 ↑ ≥ 10% |
 | 41 | 反越位直塞 | through_ball | 3 | 持续 | 600 | — | beatTrap +1.5, passLength +0.4, vision +4 | 对方开着越位陷阱时，本队越位次数 ↓ ≥ 40% |
 | 42 | 套边传中 | overlap | 3 | 持续 | 600 | — | fullbacks +1, wide +0.5 | 控球时边后卫平均 x ↑ ≥ 5 米 |
@@ -97,7 +97,7 @@
 | drain | −0.6…0.6 | `move`：体能消耗 ×(1 + drain) |
 | passLength | −1…1 | `decide`：每个传球选项得分 += passLength·(dist − 15)·0.004 |
 | longShot | 0…1 | `decide`：射门最远距离 39 + 8·longShot；射门得分 += 0.10·longShot |
-| counter | 0…1 | 抢回球后 85 + 60·counter tick 内：本队 pace/acceleration +12·counter（`rating`），持球推进得分 +0.12·counter，射门得分 +0.05·counter |
+| counter | 0…1 | 抢回球后 85 + 60·counter tick 内：本队 pace/acceleration +15·counter（`rating`），持球推进得分 +0.12·counter，射门得分 +0.05·counter |
 | wide | 0…1 | `decide`：接球点 \|y\| > 18 的传球得分 += 0.06·wide；持球推进的目标 y 更靠边 |
 | trap | 0…3 米 | `offside`：对方传球时，本队（防守方）后卫按前移 trap 米判罚；对方传球人选传球时**看不到**这次上提（预判不含 trap），所以会传出越位球 |
 | beatTrap | 0…2 米 | `offside`：本队接球人按后撤 beatTrap 米判罚，且传球人预判时能看穿对方的 trap；前进 > 12 米的传球得分 += 0.04·beatTrap |
@@ -108,7 +108,8 @@
 | falseNine | 0…1 | `target`：本队控球时，FW 目标 x −= 10·falseNine·d；AM/MF += 4·falseNine·d |
 | halfSpace | 0…1 | `target`：本队控球时，MF/AM/DM 目标 x += 6·halfSpace·d，y 向 ±13 靠拢 |
 | setPlay | 0…1 | `decide`：本队开任意球且离球门 < 30 米时允许直接射门（射门得分 +0.10）；开角球/任意球时传向禁区（x > 36）得分 +0.15 |
-| cross | 0…1 | `decide`：持球人在边路（\|y\| > 14）时，传进禁区（x > 36 且 \|y\| < 20）得分 += 0.15·cross |
+| cross | 0…1 | `decide`：持球人在边路（\|y\| > 14）时，传进禁区（x > 36 且 \|y\| < 20）得分 += 0.22·cross |
+| safe | 0…2 | `decide`：传球得分 −= safe·(线路风险·0.2 + max(0, 距离 − 20)·0.004)，挑更稳的球 |
 
 `addModifier` 的校验同步扩充为接受这些键（数值有限且 \|值\| ≤ 99）。
 

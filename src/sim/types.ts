@@ -21,7 +21,7 @@ export type Instruction = 'forward_run' | 'drop_deep' | 'man_mark' | 'hold_posit
 // 战术加成键（规格 command-cards-v1.md E 节）。全部可选，同队相加；为 0 时引擎行为与 v1 一致。
 export const tacticEffects = [
   'pressing', 'line', 'width', 'mentality', 'drain', 'passLength', 'longShot', 'counter', 'wide',
-  'trap', 'beatTrap', 'keeper', 'secondBall', 'stall', 'fullbacks', 'falseNine', 'halfSpace', 'setPlay', 'cross',
+  'trap', 'beatTrap', 'keeper', 'secondBall', 'stall', 'fullbacks', 'falseNine', 'halfSpace', 'setPlay', 'cross', 'safe',
 ] as const;
 export type TacticEffect = typeof tacticEffects[number];
 export type Effects = Partial<Record<Attribute | TacticEffect, number>>;

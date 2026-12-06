@@ -55,7 +55,7 @@ export const cards: readonly Card[] = [
     '30 秒内本队定位球慢慢开、多持球。'),
   sustained('rally_cry', '激励呐喊', 37, 4, { pace: 4, acceleration: 4, strength: 4, drain: -0.5 },
     '30 秒内全队提速、体能消耗减半。'),
-  sustained('composure', '冷静控场', 38, 3, { passing: 6, vision: 6, passLength: -0.5, pressing: -0.3 },
+  sustained('composure', '冷静控场', 38, 3, { safe: 1.5, passing: 6, vision: 6, pressing: -0.3 },
     '30 秒内放慢节奏，传球更稳。', 'tempo'),
   {
     id: 'tight_mark', name: '紧逼核心', art: '39-紧逼核心.png', cost: 3, kind: 'sustained', durationTicks: T,

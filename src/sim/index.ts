@@ -97,9 +97,9 @@ export class Simulation {
   private rating(p: Player, key: Attribute) {
     const s = this.state;
     const counter = s.bonuses[p.team].counter;
-    // counter：抢回球后 85 + 60·counter tick 内全队冲刺（pace/acceleration +12·counter）。
+    // counter：抢回球后 85 + 60·counter tick 内全队冲刺（pace/acceleration +15·counter）。
     const burst = counter && (key === 'pace' || key === 'acceleration') && s.controlTeam === p.team &&
-      s.tick - s.gainTick < 85 + 60 * counter ? 12 * counter : 0;
+      s.tick - s.gainTick < 85 + 60 * counter ? 15 * counter : 0;
     return clamp(p.attributes[key] + (s.bonuses[p.team][key] ?? 0) + burst, 0, 99);
   }
 
@@ -497,6 +497,7 @@ export class Simulation {
     const setPlay = bonus('setPlay');
     const setPiece = setPlay > 0 && (s.entry === 'corner' || s.entry === 'free_kick' || s.entry === 'indirect_free_kick');
     const cross = Math.abs(p.y) > 14 ? bonus('cross') : 0;
+    const safe = bonus('safe');
     let choice: 'carry' | 'pass' | 'shot' | 'clear' = 'carry';
     let best = restart ? -Infinity :
       0.43 + this.rating(p, 'dribbling') * 0.0012 + Math.min(64, pressure) * 0.0018
@@ -520,7 +521,8 @@ export class Simulation {
       if (wide && Math.abs(qy) > 18) style += 0.06 * wide;
       if (beatTrap && advance > 12) style += 0.04 * beatTrap;
       if (setPiece && qx * side > 36) style += 0.15 * setPlay;
-      if (cross && qx * side > 36 && Math.abs(qy) < 20) style += 0.15 * cross;
+      if (cross && qx * side > 36 && Math.abs(qy) < 20) style += 0.22 * cross;
+      if (safe) style -= safe * (risk * 0.2 + Math.max(0, dist - 20) * 0.004);
       const score = chance * 0.51 + clamp(advance, -24, 30) * 0.009
         + style + mentality * advance * 0.0006 + (pressure < 12 ? 0.12 : 0)
         - (dist < 3 ? 0.24 : 0) - (q.role === 'GK' ? 0.17 : 0)

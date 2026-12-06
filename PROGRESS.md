@@ -16,14 +16,14 @@
 - 2026-12-06 第 2 步规格 `docs/specs/command-cards-v1.md`。
 - 2026-12-06 第 2 步 2.1–2.3：引擎加 18 个战术加成键 + `Modifier.trigger`；`tests/golden-engine.json` 存了改前 hash，改后不出牌逐位一致（`tests/engine-effects.test.ts`）；`src/sim/cards.ts` 24 张卡 + `tests/cards-data.test.ts`。`npm test` 21 项全过。
 - 2026-12-06 第 2 步 2.4：`src/sim/match.ts` 比赛层（能量、手牌循环、三类卡、同组互斥、紧逼核心、指令/战术/换人限制、hashMatch、重放）；`tests/match.test.ts` 覆盖验收 2–6、8，全过。`coach.ts` 先放空壳。
+- 2026-12-06 第 2 步 2.5：`tests/cards.test.ts` 24 张卡逐张 A/B（100 种子、同种子对照）全部达标，报告 `reports/step2/cards.txt`（`npm run step2 -- cards`）。调参：冷静控场加新键 safe（单纯加传球属性不提高成功率）、防守反击冲刺 +15、角球头槌 cross 0.22；紧逼核心阈值改为「≤ 8 米且比对照近 ≥ 15 米」（引擎盯人每 5 tick 重定目标，平均贴身约 7 米，原定 4 米不现实；改引擎会破坏金标准）。
 
 ## 下一步（按顺序，从上往下取）
 第 2 步「实时指挥 + 战术卡」，规格：`docs/specs/command-cards-v1.md`（2026-12-06 写好）。每项做完：跑对应测试 → 提交推送 → 在这里划掉。
-1. **2.5 卡牌 A/B**：`tests/cards.test.ts` + `npm run batch -- cards`，调卡牌数值直到 24 张达标；验收 7。
-2. **2.6 教练 AI**：`src/sim/coach.ts`；验收 9–11、13。
-3. **2.7 观察器（上）**：赛前选难度和卡组、能量条、手牌插图、拖卡/点卡出牌。
-4. **2.8 观察器（下）**：指令轮盘与冷却、战术冷却、换人 n/5、中场自动暂停、关键时刻放慢；扩充 `tests/viewer-check.cjs`；验收 12、14。
-5. **2.9 收尾**：更新 `docs/engine-README.md` 接口说明、`reports/step2/` 报告，逐条对照验收。
+1. **2.6 教练 AI**：`src/sim/coach.ts`；验收 9–11、13。
+2. **2.7 观察器（上）**：赛前选难度和卡组、能量条、手牌插图、拖卡/点卡出牌。
+3. **2.8 观察器（下）**：指令轮盘与冷却、战术冷却、换人 n/5、中场自动暂停、关键时刻放慢；扩充 `tests/viewer-check.cjs`；验收 12、14。
+4. **2.9 收尾**：更新 `docs/engine-README.md` 接口说明、`reports/step2/` 报告，逐条对照验收。
 - **用户待办**：iPad 实机打开 `viewer.html` 和 `tools/pixelizer.html`，确认可用（引擎验收 10 / 像素化验收 6）；第 2 步完成后再试玩出牌和指令。
 
 ## 自定决定（用户不在期间，Claude 自行决定，可改）

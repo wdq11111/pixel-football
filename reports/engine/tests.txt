@@ -1,0 +1,48 @@
+
+> football-match-sim@1.0.0 test
+> node --import tsx --test tests/*.test.ts
+
+seed=0 tick=7200 runA=3ae6df40c2364b83 runB=3ae6df40c2364b83
+seed=1 tick=7200 runA=c76aca6d18bf5ae8 runB=c76aca6d18bf5ae8
+seed=2 tick=7200 runA=a6f1fa3ca323ee09 runB=a6f1fa3ca323ee09
+seed=3 tick=7200 runA=655d0701abfc5ed8 runB=655d0701abfc5ed8
+seed=5 tick=7200 runA=5642f4499319e848 runB=5642f4499319e848
+seed=42 tick=7200 runA=f524b82525789818 runB=f524b82525789818
+seed=99 tick=7200 runA=85a8a0ca59d270b7 runB=85a8a0ca59d270b7
+seed=237 tick=7200 runA=2719e281d5362c47 runB=2719e281d5362c47
+seed=2026 tick=7200 runA=f637899674ae85ee runB=f637899674ae85ee
+seed=4294967295 tick=7200 runA=3c538ebb6318d30d runB=3c538ebb6318d30d
+replay seed=23 commands=8
+tick=0 live=d00c503a57cf166d replay=d00c503a57cf166d
+tick=600 live=8abbe651630595d8 replay=8abbe651630595d8
+tick=1200 live=4e78ffa2ec104a64 replay=4e78ffa2ec104a64
+tick=1800 live=16b87d922b3bbbe3 replay=16b87d922b3bbbe3
+tick=2400 live=d1c90a7943deca45 replay=d1c90a7943deca45
+tick=3000 live=be7198be9b34e218 replay=be7198be9b34e218
+tick=3600 live=f0282b2cae11a0f7 replay=f0282b2cae11a0f7
+tick=4200 live=58919af710679bb6 replay=58919af710679bb6
+tick=4800 live=ff9fe3738bcb55e4 replay=ff9fe3738bcb55e4
+tick=5400 live=be9edeca0b8671c7 replay=be9edeca0b8671c7
+tick=6000 live=5149cfdb44cf7751 replay=5149cfdb44cf7751
+tick=6600 live=5b719dce3e2a21ed replay=5b719dce3e2a21ed
+tick=7200 live=7882e17396c12cbc replay=7882e17396c12cbc
+durationMinutes=5/6/8 halftimeClock=2700 fulltimeClock=5400 starters=22 roster=36
+forward_run seed=42 player=6 ticks=3600 baseline=-6.831m instructed=9.841m delta=16.673m
+seeds=1..100 distinctScorelines=28 distinctShotPassProfiles=100
+✔ 10 seeds, two complete runs per seed (821.172156ms)
+✔ late-arriving commands replay from seed and serialized log at each 600th tick (140.136256ms)
+✔ clock, kickoff, halftime, switching directions and configured duration (141.323516ms)
+✔ modifiers expire, substitutions inherit the slot and clear instructions (1.065827ms)
+✔ forward_run shifts one midfielder by at least five metres in one half (38.798387ms)
+✔ touchline, goal line and crossbar rules award the correct restart (0.860459ms)
+✔ offside at pass release, level is onside, direct throw is exempt (0.565393ms)
+✔ foul yields a free kick and a second yellow sends the player off (0.366431ms)
+✔ first 100 seeds vary in both scoreline and match statistics (3674.052944ms)
+ℹ tests 9
+ℹ suites 0
+ℹ pass 9
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 5271.633007

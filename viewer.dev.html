@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>比赛观察器</title>
+<style>
+  :root { color-scheme: dark; font-family: system-ui, -apple-system, sans-serif; background: #11201f; color: #e6f1ea; }
+  * { box-sizing: border-box; }
+  body { margin: 0; }
+  [hidden] { display: none !important; }
+  button, select, input { font: inherit; color: inherit; background: #233a35; border: 1px solid #53736a; border-radius: 6px; min-height: 44px; min-width: 44px; padding: 0 10px; }
+  button { cursor: pointer; }
+  button[aria-pressed="true"] { background: #aee3ba; color: #10241a; border-color: #aee3ba; }
+  button:disabled { cursor: default; opacity: .55; }
+  :focus-visible { outline: 2px solid #eac571; outline-offset: 2px; }
+  header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 12px max(16px, env(safe-area-inset-left)); border-bottom: 1px solid #36514a; }
+  h1, h2, p { margin: 0; }
+  h1 { font-size: 17px; }
+  h2 { font-size: 15px; }
+  .scoreboard { display: flex; align-items: baseline; flex-wrap: wrap; gap: 11px; font-variant-numeric: tabular-nums; }
+  #score { font-weight: 800; font-size: 24px; }
+  #clock { font-size: 20px; }
+  #phase { color: #a9c7b7; font-size: 13px; }
+  .transport { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  #speed { display: flex; gap: 4px; }
+  #seed { width: 118px; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 286px; gap: 16px; max-width: 1600px; margin: auto; padding: 16px max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+  .field { align-self: start; min-width: 0; }
+  canvas { background: #173b2b; display: block; width: 100%; aspect-ratio: 115 / 77; touch-action: manipulation; border: 1px solid #567d68; border-radius: 8px; }
+  .summary { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 9px 0; font-size: 13px; }
+  #last-event { color: #c6ddcb; min-height: 1.5em; font-size: 13px; }
+  aside { display: flex; flex-direction: column; gap: 12px; }
+  section { padding: 11px; border: 1px solid #3a564e; border-radius: 8px; background: #172b27; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+  .two label, .player label { display: flex; flex-direction: column; font-size: 13px; gap: 4px; margin-top: 6px; }
+  select { width: 100%; }
+  .team-dot::before { content: ''; display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 7px; background: var(--team); }
+  .blue { --team: #4c9df5; } .red { --team: #ed756d; }
+  .player button { margin-top: 8px; width: 100%; }
+  #message { font-size: 12px; color: #eac571; margin-top: 7px; min-height: 1.4em; }
+  @media (max-width: 780px) { main { grid-template-columns: minmax(0, 1fr); } aside { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); } }
+</style>
+</head>
+<body>
+<header>
+  <h1>比赛观察器</h1>
+  <div class="scoreboard" aria-label="比分和时钟">
+    <span class="team-dot blue">蓝队</span><strong id="score">0–0</strong><span class="team-dot red">红队</span>
+    <time id="clock">00:00</time><span id="phase">上半场</span>
+  </div>
+  <div class="transport">
+    <button id="play">开始</button>
+    <div id="speed" role="group" aria-label="播放速度">
+      <button data-speed="1" aria-pressed="true">1×</button><button data-speed="2" aria-pressed="false">2×</button><button data-speed="4" aria-pressed="false">4×</button>
+    </div>
+    <label for="seed">种子</label><input id="seed" type="number" min="0" max="4294967295" step="1" inputmode="numeric" value="42">
+    <button id="reset">重新开始</button>
+  </div>
+</header>
+<main>
+  <div class="field">
+    <canvas id="pitch" aria-label="足球场。可点击球员，或从指令区的名单选择。"></canvas>
+    <div class="summary"><span id="possession"></span><span id="shots"></span></div>
+    <p id="last-event"></p>
+  </div>
+  <aside>
+    <section><h2 class="team-dot blue">蓝队战术</h2><div class="two" id="tactics-0"></div></section>
+    <section><h2 class="team-dot red">红队战术</h2><div class="two" id="tactics-1"></div></section>
+    <section class="player">
+      <h2>球员指令</h2>
+      <label>球员<select id="player"></select></label>
+      <label>动作<select id="instruction">
+        <option value="forward_run">前插</option><option value="drop_deep">回撤</option>
+        <option value="man_mark">盯人</option><option value="hold_position">保持位置</option><option value="">取消指令</option>
+      </select></label>
+      <label id="mark-label" hidden>盯防目标<select id="mark"></select></label>
+      <button id="send" disabled>下达指令</button>
+      <p id="message" role="status"></p>
+    </section>
+  </aside>
+</main>
+<script type="module" src="/src/viewer/main.ts"></script>
+</body>
+</html>

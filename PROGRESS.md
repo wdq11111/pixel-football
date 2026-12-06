@@ -5,15 +5,16 @@
 - 2026-12-06 美术第 1 轮：65 张原图生成并通过验收，存于 `assets/raw/`（风格定稿；卡牌插图目标尺寸改为 128×128）
 - 2026-12-06 仓库建立，写好工作规则与两份规格
 
+- 2026-12-06 接入用户自己搭的引擎与美术包（用户用 GPT 做的）：
+  - 引擎：`src/`、`scripts/batch.ts`、`tests/`、`viewer.html`（构建产物）、`reports/engine/`（用户附的原始测试输出）。已在本仓库重跑：9 个测试全过，`npm run build` 通过，`src/sim` 禁用函数 0 处，单场 84ms。覆盖引擎 1a–1e（规格验收 1–10，其中 10 的 iPad 实机待用户确认）。
+  - 美术：`assets/pixel/`（65 张像素图 + `palette.json`，我核对：尺寸、48 色、无半透明均符合）、`tools/pixelizer.html`、`docs/art/`（提示词、验证记录、6 张对比图）。覆盖像素化步骤的 1–5、7；缺命令行脚本。
+  - 原 1–7 队列项因此全部划掉；脚手架分支 `claude/project-thread-n0apfh` 已被用户的工程取代，不再合并。
+
 ## 下一步（按顺序，从上往下取）
-1. **项目脚手架**：Vite + TypeScript，目录 `src/sim`、`src/viewer`、`scripts`、`tests`；加 `npm test` 和 `npm run batch`。
-2. **引擎 1a**：PRNG、球场与实体、固定步长时钟、球的物理、出界与重开、hashState、确定性测试（规格验收 1、7、8）。
-3. **引擎 1b**：球员 AI（跑位、持球决策、防守、门将）、犯规与越位、体能（验收 2、3、4）。
-4. **引擎 1c**：战术输入、命令接口与命令日志重放、playerInstruction、addModifier（验收 1 重放、5、6）。
-5. **引擎 1d**：无头批量统计脚本 + 性能（验收 3、9）。
-6. **引擎 1e**：单文件 viewer.html 调试观察器（验收 10）。
-7. **像素化**：按 `docs/specs/pixelizer.md` 处理 65 张图，输出到 `assets/pixel/`；同时做 iPad 可用的 pixelizer.html。
-8. 之后：第 2 步 实时指挥 + 战术卡（规格待写，由 Opus 出）。
+1. **引擎收尾核对**（小）：`press-high` 单场最慢 1.88 秒，离验收线（2 秒）很近，在 CI 上可能超；profile 一下热点，把最慢场压到 1 秒内。另把规格验收 1–10 逐条写成 `tests/` 里的断言（现在批量统计只在 `npm run batch` 里看，没有自动失败）。
+2. **像素化脚本补齐**：包里只有 `tools/pixelizer.html`，没有命令行脚本。写 `scripts/pixelize.ts`，与 html 同算法，跑 `assets/raw/` 应得到与 `assets/pixel/` 逐字节相同的结果（做成测试，验证 html 与脚本一致）。
+3. **等 Opus 出规格**：第 2 步「实时指挥 + 战术卡」（规格待写）。写好后再拆任务。
+4. **用户待办**：iPad 实机打开 `viewer.html` 和 `tools/pixelizer.html`，确认可用（规格验收 10 / 像素化验收 6）。
 
 ## 遇到的问题
 - 无

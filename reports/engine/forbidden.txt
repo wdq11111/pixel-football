@@ -1,0 +1,6 @@
+rg_exit=1
+Math.abs
+Math.floor
+Math.max
+Math.min
+Math.sqrt

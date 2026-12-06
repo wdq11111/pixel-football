@@ -152,14 +152,20 @@ export function applyMatch(c: Career, f: Fixture, result: Result): string[] {
     }
     // 恢复（B1）：上场的人恢复缺口的 75%，没上场的回满。
     st.fitness = played.has(id) ? st.fitness + Math.floor(RECOVERY * (100 - st.fitness) + 0.5) : 100;
-    // 升级（B5）。
-    while (st.level < MAX_LEVEL && st.xp >= xpNeed(st.level)) {
-      st.xp -= xpNeed(st.level); st.level++;
-      lines.push(`${p.short} 升到 ${st.level} 级`);
-    }
-    if (st.level >= MAX_LEVEL) st.xp = Math.min(st.xp, 99);
+    lines.push(...levelUp(c, id));
     if (st.form !== before) lines.push(`${p.short} 状态 ${st.form > before ? '↑' : '↓'}（${st.form > 0 ? '+' : ''}${st.form}）`);
   }
+  return lines;
+}
+
+/** 经验够了就升级（B5），返回报告行。 */
+export function levelUp(c: Career, id: string): string[] {
+  const st = c.players[id], lines: string[] = [];
+  while (st.level < MAX_LEVEL && st.xp >= xpNeed(st.level)) {
+    st.xp -= xpNeed(st.level); st.level++;
+    lines.push(`${cardIn(c, id).short} 升到 ${st.level} 级`);
+  }
+  if (st.level >= MAX_LEVEL) st.xp = Math.min(st.xp, 99);
   return lines;
 }
 

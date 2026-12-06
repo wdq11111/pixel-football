@@ -21,17 +21,17 @@
 - 2026-12-06 第 2 步 2.7–2.8：观察器改成「实时指挥」版（`viewer.html` 单文件 620KB，24 张像素卡图内联）：选对手难度、卡组编辑（存在浏览器本地）、能量条、手牌 + 下一张、拖卡或点卡再点球场出牌、紧逼核心拖到对方球员、点我方球员弹指令轮盘（显示冷却和名额）、战术冷却、换人 n/5、中场自动暂停、进球/红黄牌 0.25× 慢放 2 秒。原来能手动改红队战术的侧栏去掉了（红队归教练 AI）。`npm run viewer-check` 在离线 Chromium 里自动走一遍（拖卡、点卡、轮盘冷却、中场暂停、44px 触控），截图在 `reports/step2/`。
 - 2026-12-06 第 2 步 2.9 收尾：`docs/engine-README.md` 补比赛层接口；逐条对照验收写在 `reports/step2/acceptance.md`，14 条里 13 条自动验证通过，第 14 条只差 iPad 实机。`npm test` 58 项全过（约 174 秒）。**第 2 步完成。**
 - 2026-12-06 写第 3 步规格 `docs/specs/iso-pixel-v1.md`（等距投影、球场位图、骨架生成像素小人、动画器、镜头、触屏界面、10 条验收），拆成 3.1–3.8。
+- 2026-12-06 第 3 步 3.1：`src/render/iso.ts`（2:1 等距投影/反投影/深度键/屏幕 8 方向）、`camera.ts`（跟球带前瞻与平滑、双指缩放定点、拖动转自由模式 4 秒后恢复、全场切换、关键时刻特写）、`palette.ts`（48 色 + 整数哈希）。`tests/render-iso.test.ts`、`render-camera.test.ts` 全过：种子 42 整场 hard 对 hard，跟球时 100% 帧球在可见区中间 70%。
 
 ## 下一步（按顺序，从上往下取）
 第 3 步「等距像素画面」，规格 `docs/specs/iso-pixel-v1.md`：
-1. **3.1 投影与镜头**：`src/render/iso.ts`、`camera.ts`、`palette.ts` + `tests/render-iso.test.ts`、`render-camera.test.ts`（验收 2、6 的纯逻辑部分；镜头用真实比赛模拟）。
-2. **3.2 球场位图**：`src/render/pitch.ts`（草皮条纹、白线、球门、看台、广告牌、阴影，背景/前景两层）+ `tests/render-pitch.test.ts`（验收 3）+ `npm run step3 -- sheets` 出 `reports/step3/pitch.png`。
-3. **3.3 像素小人**：`src/render/sprites.ts`、`kits.ts`（骨架 → 8 方向 × 8 动作）+ `tests/render-sprites.test.ts`（验收 4）+ 动作表 `reports/step3/sprites.png`。
-4. **3.4 动画器**：`src/render/anim.ts` + `tests/render-anim.test.ts`（验收 5）。
-5. **3.5 画面页**：`game.dev.html` + `src/game/`（小缓冲区、插值、深度排序、跟球镜头、名牌），构建出单文件 `game.html`；先能看完整场。
-6. **3.6 触屏操作**：卡栏拖卡/点卡、点人轮盘、双指缩放/拖动/全场、战术抽屉、赛前/中场/终场浮层、关键时刻特写、手机横屏布局。
-7. **3.7 浏览器检查**：`tests/game-check.cjs`（验收 7、8），截图到 `reports/step3/`。
-8. **3.8 收尾**：`reports/step3/acceptance.md` 逐条对照、README 补说明。
+1. **3.2 球场位图**：`src/render/pitch.ts`（草皮条纹、白线、球门、看台、广告牌、阴影，背景/前景两层）+ `tests/render-pitch.test.ts`（验收 3）+ `npm run step3 -- sheets` 出 `reports/step3/pitch.png`。
+2. **3.3 像素小人**：`src/render/sprites.ts`、`kits.ts`（骨架 → 8 方向 × 8 动作）+ `tests/render-sprites.test.ts`（验收 4）+ 动作表 `reports/step3/sprites.png`。
+3. **3.4 动画器**：`src/render/anim.ts` + `tests/render-anim.test.ts`（验收 5）。
+4. **3.5 画面页**：`game.dev.html` + `src/game/`（小缓冲区、插值、深度排序、跟球镜头、名牌），构建出单文件 `game.html`；先能看完整场。
+5. **3.6 触屏操作**：卡栏拖卡/点卡、点人轮盘、双指缩放/拖动/全场、战术抽屉、赛前/中场/终场浮层、关键时刻特写、手机横屏布局。
+6. **3.7 浏览器检查**：`tests/game-check.cjs`（验收 7、8），截图到 `reports/step3/`。
+7. **3.8 收尾**：`reports/step3/acceptance.md` 逐条对照、README 补说明。
 - **用户待办**：iPad 实机打开 `viewer.html` 试玩出牌、拖卡、指令轮盘（第 2 步验收 14 的实机部分），以及 `tools/pixelizer.html`（像素化验收 6）；第 3 步完成后再试 `game.html`。
 
 ## 自定决定（用户不在期间，Claude 自行决定，可改）

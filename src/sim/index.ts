@@ -23,7 +23,10 @@ const GRAVITY = 9.81;
 const FRICTION = 3.5;
 const fatigue = (p: Player) => 0.78 + 0.22 * Math.min(1, p.energy * 2);
 // 引擎 v1.1 定位球（规格 polish-v1.md A1、A2）：扑出/封堵出底线 → 角球，边线附近抢断/受压解围出边线 → 界外球。
-export const SET_PIECE = { parryOut: 0.6, blockOut: 0.5, boxOut: 0.5, wideTouch: 0.45, tackleOut: 0.6, interceptOut: 0.6, passOut: 1, clearOut: 0.35, wing: 16 };
+// A3：进球后至少等 GOAL_PAUSE tick 再开球，最多再等 KICKOFF_WAIT tick 让球员回到本方半场。
+export const GOAL_PAUSE = 60;
+export const KICKOFF_WAIT = 140;
+export const SET_PIECE = { parryOut: 0.6, blockOut: 0.5, boxOut: 0.5, wideTouch: 0.45, tackleOut: 0.8, interceptOut: 0.7, passOut: 1, clearOut: 0.35, wing: 16 };
 
 export class Simulation {
   readonly state: State;
@@ -255,6 +258,15 @@ export class Simulation {
     this.place('kickoff', team, 0, 0, 13);
   }
 
+  /** A3：所有人都在本方半场，或已经等够 KICKOFF_WAIT。 */
+  private settled(at: number) {
+    const s = this.state;
+    if (s.tick >= at + KICKOFF_WAIT) return true;
+    const taker = this.first[s.restart!.team];
+    for (const q of s.players) if (q.onPitch && q.id !== taker && q.x * direction(q.team, s) > 0) return false;
+    return true;
+  }
+
   private ranks() {
     const s = this.state;
     const owner = s.players[s.ball.owner];
@@ -314,7 +326,12 @@ export class Simulation {
       }
     }
 
-    if (s.restart) {
+    const kickoff = s.restart?.kind === 'kickoff';
+    if (kickoff && !(s.restart!.team === team && this.first[team] === p.id)) {
+      // A3：开球前所有人回到开球站位（本方半场）。
+      x = Math.min(-1.5, anchor.x) * d;
+      y = anchor.y * d;
+    } else if (s.restart) {
       if (s.restart.team === team && this.first[team] === p.id) {
         x = b.x;
         y = b.y;
@@ -346,7 +363,7 @@ export class Simulation {
     }
 
     const i = p.instruction;
-    if (i && owner !== p && !(s.restart && s.restart.team === team && this.first[team] === p.id)) {
+    if (i && owner !== p && !kickoff && !(s.restart && s.restart.team === team && this.first[team] === p.id)) {
       if (i.kind === 'hold_position') {
         x = i.x;
         y = i.y;
@@ -368,7 +385,7 @@ export class Simulation {
     const dy = p.ty - p.y;
     const dist = length(dx, dy);
     const close = p.id === this.first[p.team] || p.id === this.second[p.team];
-    const urgent = (p.id === s.ball.owner || p.id === s.ball.flight?.to ||
+    const urgent = (p.id === s.ball.owner || p.id === s.ball.flight?.to || s.restart?.kind === 'kickoff' ||
       (close && (s.controlTeam !== p.team || s.ball.owner < 0)));
     const loose = this.bonus(p.team, 'secondBall');
     const speed = (3.8 + this.rating(p, 'pace') * 0.062) * fatigue(p) *
@@ -702,7 +719,8 @@ export class Simulation {
         const scorer = b.last;
         if (b.flight?.kind === 'shot' && last === attack) s.totals[attack].onTarget++;
         this.emit('goal', { team: attack, player: scorer, x: ex, y });
-        this.kickoff(defense);
+        // A3：不再瞬移，球回中圈，所有人走回开球站位，至少 3 秒后开球。
+        this.place('kickoff', defense, 0, 0, GOAL_PAUSE);
       } else if (last === defense || (b.flight?.kind === 'shot' && random(s) < SET_PIECE.wideTouch)) {
         // 射偏的球有一部分算擦到防守球员（A1）。
         this.emit('out', { team: attack, x: ex, y, restart: 'corner' });
@@ -824,8 +842,15 @@ export class Simulation {
     if (s.restart) {
       const { kind, team, at } = s.restart;
       const p = s.players[this.first[team]];
-      if (p && s.tick >= at && square(p.x - b.x, p.y - b.y) < 2.56) {
+      if (p && s.tick >= at && square(p.x - b.x, p.y - b.y) < 2.56 && (kind !== 'kickoff' || this.settled(at))) {
         s.restart = null;
+        if (kind === 'kickoff') {
+          // 超时还没回到本方半场的人直接放到中线本方一侧。
+          for (const q of s.players) if (q.onPitch && q.id !== p.id && q.x * direction(q.team, s) > 0) {
+            q.x = q.tx = -1.5 * direction(q.team, s);
+            q.vx = 0;
+          }
+        }
         s.entry = kind;
         p.x = p.tx = b.x;
         p.y = p.ty = b.y;

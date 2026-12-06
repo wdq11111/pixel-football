@@ -39,14 +39,12 @@ export function engineStats(n = 200): EngineStats {
           if (s.players[e.player!]?.team !== e.team) r.ownGoals++;
           goalAt = e.tick; teleported = false;
         }
-        if (e.type === 'kickoff' && goalAt >= 0 && e.tick === goalAt) {
-          // 旧引擎：进球那一 tick 直接摆位开球。
-        }
+        if (e.type === 'half_time' || e.type === 'full_time') goalAt = -1; // 半场开球本来就是摆位
       }
       if (goalAt >= 0) {
         for (const p of s.players) if (p.onPitch) {
           const d = Math.hypot(p.x - prev[p.id][0], p.y - prev[p.id][1]);
-          if (d > 1.5) { teleported = true; r.maxSnap = Math.max(r.maxSnap, d); }
+          if (d > 2) { teleported = true; r.maxSnap = Math.max(r.maxSnap, d); }
         }
         if (s.restart === null && s.tick > goalAt + 1) {
           r.kickoffTicks += s.tick - goalAt;

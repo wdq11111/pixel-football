@@ -55,7 +55,7 @@ test('E 节：每个加成键都让对应指标朝规定方向变化（30 场快
     ['secondBall', [[0, { secondBall: 1 }]], 'recoveries', 1],
     ['stall', [[0, { stall: 1 }]], 'deadTicks', 1],
     ['fullbacks', [[0, { fullbacks: 1 }]], 'fbX', 1],
-    ['falseNine', [[0, { falseNine: 1 }]], 'fwX', -1],
+    ['falseNine', [[0, { falseNine: 2 }]], 'fwX', -1], // v1.1 定位球多了，falseNine 只在本队控球且球在本方半场时生效，30 场里信号弱，用 2
     ['halfSpace', [[0, { halfSpace: 1 }]], 'mfX', 1],
     ['cross', [[0, { cross: 1 }]], 'boxPasses', 1],
   ];

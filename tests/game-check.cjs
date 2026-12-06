@@ -141,6 +141,8 @@ async function paletteCheck(page) {
     await page.touchscreen.tap(empty.x, empty.y);
     await page.locator('#play').click();
     await adv(page, 3);
+    // 引擎 v1.1：可能刚好碰上进球定格（定格期间模拟不走），多推进一会儿。
+    for (let k = 0; k < 100 && !(await played()).length; k++) await adv(page, 10);
     assert.equal((await played()).length, 1, '点卡-点场出牌');
     for (let k = 0; k < 300 && (await affordable('tight_mark')) < 0; k++) await adv(page, 10);
     await page.locator('#play').click();
@@ -152,6 +154,7 @@ async function paletteCheck(page) {
     await page.mouse.up();
     await page.locator('#play').click();
     await adv(page, 3);
+    for (let k = 0; k < 100 && (await played()).length < 2; k++) await adv(page, 10);
     assert.equal((await played()).length, 2, '拖卡出牌');
     // 紧逼核心：一直打别的卡循环手牌，直到它在手里且费用够
     let tight = -1;
@@ -197,6 +200,7 @@ async function paletteCheck(page) {
     await page.mouse.up();
     await page.locator('#play').click();
     await adv(page, 3);
+    for (let k = 0; k < 100 && !(await played()).some(e => e.card === 'tight_mark'); k++) await adv(page, 10);
     const tightPlay = (await played()).find(e => e.card === 'tight_mark');
     assert(tightPlay, '紧逼核心打出');
     const target = await page.evaluate(() => {
@@ -210,6 +214,9 @@ async function paletteCheck(page) {
     // e. 双指缩放（CDP 触摸）+ 全场切换
     await page.locator('#play').click();
     await adv(page, 2);
+    // 进球定格/特写期间镜头被拉近，等它结束再测缩放。
+    for (let k = 0; k < 200 && await page.evaluate(() => window.game.frozen() || window.game.camera().highlighting); k++) await adv(page, 10);
+    await adv(page, 30);
     const cdp = await page.context().newCDPSession(page);
     const mid = await page.evaluate(() => { const v = window.game.camera().view; return { x: Math.round(v.width / 2 - 100), y: Math.round(v.top + (v.height - v.top - v.bottom) / 2) }; });
     const before = await page.evaluate(m => { const c = window.game.camera(); return { zoom: c.zoom, w: c.toWorld(m.x, m.y) }; }, mid);

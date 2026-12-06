@@ -1,7 +1,8 @@
 // 第 4 步辅助：npm run step4 -- report 输出球队实力表到 reports/step4/clubs.txt。
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { clubs, defaultLineup } from '../src/data/index';
-import { lineupOverall, rarityOf } from '../src/sim/roster';
+import { ENGINE_SCALE, lineupOverall, rarityOf } from '../src/sim/roster';
+import { balance, describe } from '../tests/helpers/squadseries';
 
 const cmd = process.argv[2] ?? 'report';
 if (cmd === 'report') {
@@ -16,4 +17,11 @@ if (cmd === 'report') {
   mkdirSync('reports/step4', { recursive: true });
   writeFileSync('reports/step4/clubs.txt', lines.join('\n') + '\n');
   console.log(lines.join('\n'));
+}
+if (cmd === 'balance') {
+  const started = performance.now();
+  const text = `# 第 4 步平衡测试（规格 squad-v1.md E 节，各 200 场，自动选阵，不出牌不下指令）\n校准系数 ENGINE_SCALE = ${ENGINE_SCALE}\n\n${describe(balance(200))}\n\n用时 ${((performance.now() - started) / 1000).toFixed(0)} 秒\n`;
+  mkdirSync('reports/step4', { recursive: true });
+  writeFileSync('reports/step4/balance.txt', text);
+  console.log(text);
 }

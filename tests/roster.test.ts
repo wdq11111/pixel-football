@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { formations } from '../src/sim/model';
 import {
-  FIT_PENALTY, autoLineup, cardKeys, effective, engineAttributes, fitOf, lineupScore, makeCard, overallOf,
+  ENGINE_SCALE, FIT_PENALTY, autoLineup, cardKeys, effective, engineAttributes, fitOf, lineupScore, makeCard, overallOf,
   rarityOf, rolesOf, teamSetup, validateLineup,
 } from '../src/sim/roster';
 import type { Lineup, PlayerCard, PlayerRow, Pos } from '../src/sim/roster';
@@ -73,30 +73,35 @@ test('验收 4：5 种阵型自动选阵合法，任意首发↔替补/看台交
   }
 });
 
-test('验收 5：换算与 C1 一致；勉强/不适合位置属性低 4/10（速度、体能、扑救除外）', () => {
+const scale = (v: number) => Math.min(99, Math.max(0, Math.floor(50 + (v - 50) * ENGINE_SCALE + 0.5)));
+
+test('验收 5：换算与 C1 一致（含校准系数）；勉强/不适合位置有效属性低 4/10（速度、体能除外）', () => {
   const squad = fixture();
   for (const c of squad) {
     const e = engineAttributes(c);
     const a = c.attrs;
-    const near = (x: number, y: number, tol = 0.5) => assert.ok(Math.abs(x - y) <= tol, `${c.name} ${x} vs ${y}`);
-    assert.equal(e.pace, a.pac); assert.equal(e.shooting, a.sho); assert.equal(e.passing, a.pas);
-    assert.equal(e.dribbling, a.dri); assert.equal(e.stamina, a.sta); assert.equal(e.defending, a.def);
-    assert.equal(e.goalkeeping, a.gk);
-    near(e.vision, (2 * a.pas + a.dri) / 3);
-    assert.ok(Math.abs(e.acceleration - a.pac) <= 3 && Math.abs(e.tackling - a.def) <= 3);
-    if (c.pos === 'GK') assert.equal(e.positioning, a.gk - 2);
+    const near = (x: number, y: number, tol = 1) => assert.ok(Math.abs(x - y) <= tol, `${c.name} ${x} vs ${y}`);
+    assert.equal(e.pace, scale(a.pac)); assert.equal(e.shooting, scale(a.sho)); assert.equal(e.passing, scale(a.pas));
+    assert.equal(e.dribbling, scale(a.dri)); assert.equal(e.stamina, scale(a.sta)); assert.equal(e.defending, scale(a.def));
+    assert.equal(e.goalkeeping, scale(a.gk));
+    near(e.vision, scale((2 * a.pas + a.dri) / 3));
+    assert.ok(Math.abs(e.acceleration - scale(a.pac)) <= 3 && Math.abs(e.tackling - scale(a.def)) <= 3);
+    if (c.pos === 'GK') assert.equal(e.positioning, scale(a.gk - 2));
     if (c.pos !== 'GK') {
       const good = c.pos === 'DF' ? 'DF' : c.pos === 'MF' ? 'MF' : 'FW';
       const okRole = c.pos === 'DF' ? 'MF' : c.pos === 'MF' ? 'FW' : 'MF';
       const badRole = c.pos === 'DF' ? 'FW' : c.pos === 'MF' ? null : 'DF';
-      const g = engineAttributes(c, good);
-      const o = engineAttributes(c, okRole);
       assert.equal(fitOf(okRole, c.pos), 'ok');
-      for (const k of ['shooting', 'passing', 'dribbling', 'defending'] as const) assert.equal(g[k] - o[k], Math.min(g[k], FIT_PENALTY.ok), k);
-      assert.equal(g.pace, o.pace); assert.equal(g.stamina, o.stamina);
+      const g = effective(c, good);
+      const o = effective(c, okRole);
+      for (const k of ['sho', 'pas', 'dri', 'def'] as const) assert.equal(g[k] - o[k], FIT_PENALTY.ok, k);
+      assert.equal(g.pac, o.pac); assert.equal(g.sta, o.sta);
+      const ge = engineAttributes(c, good); const oe = engineAttributes(c, okRole);
+      assert.equal(ge.shooting, scale(g.sho)); assert.equal(oe.shooting, scale(o.sho));
+      assert.equal(ge.pace, oe.pace);
       if (badRole) {
-        const b = engineAttributes(c, badRole);
-        for (const k of ['shooting', 'passing', 'dribbling', 'defending'] as const) assert.equal(g[k] - b[k], Math.min(g[k], 10), k);
+        const b = effective(c, badRole);
+        for (const k of ['sho', 'pas', 'dri', 'def'] as const) assert.equal(g[k] - b[k], FIT_PENALTY.bad, k);
       }
     }
   }

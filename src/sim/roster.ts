@@ -152,7 +152,7 @@ export function effective(card: PlayerCard, role: Role | null = null): CardAttrs
 }
 
 /** C1 校准系数：v → 50 + (v − 50)·k。 */
-export const ENGINE_SCALE = 1;
+export const ENGINE_SCALE = 0.7;
 const strengthShift: Partial<Record<Style, number>> = { stopper: 10, target: 10, anchor: 5, box: 5, winger: -6, attacker: -6 };
 
 /** C1：卡片 → 引擎 12 项属性。 */
@@ -206,7 +206,8 @@ const wide: ReadonlySet<Style> = new Set(['fullback', 'winger', 'attacker']);
 const byQuality = (a: PlayerCard, b: PlayerCard) => b.overall - a.overall || a.number - b.number;
 
 /** 自动选阵（C3）：门将选扑救最高；其余按位置总评贪心；同排边路类型排两边；替补 = 次好门将 + 6 人。 */
-export function autoLineup(squad: readonly PlayerCard[], formation: Formation, exclude: readonly string[] = []): Lineup {
+export function autoLineup(squad: readonly PlayerCard[], formation: Formation, exclude: readonly string[] = [],
+  benchFromAll = false): Lineup {
   const pool = squad.filter(c => !exclude.includes(c.id));
   const keepers = pool.filter(c => c.pos === 'GK').sort((a, b) => b.attrs.gk - a.attrs.gk || a.number - b.number);
   if (keepers.length < 2) throw new RangeError('至少需要 2 名门将');
@@ -242,8 +243,10 @@ export function autoLineup(squad: readonly PlayerCard[], formation: Formation, e
     }
     s = e + 1;
   }
-  const rest = pool.filter(c => !used.has(c.id) && c.id !== keepers[1].id).sort(byQuality);
-  const bench: PlayerCard[] = [keepers[1]];
+  const benchPool = benchFromAll ? squad : pool;
+  const spare = benchPool.filter(c => c.pos === 'GK' && !used.has(c.id)).sort((a, b) => b.attrs.gk - a.attrs.gk || a.number - b.number)[0];
+  const rest = benchPool.filter(c => !used.has(c.id) && c.id !== spare.id).sort(byQuality);
+  const bench: PlayerCard[] = [spare];
   for (const pos of ['DF', 'MF', 'FW'] as const) {
     const best = rest.find(c => c.pos === pos && !bench.includes(c));
     if (best) bench.push(best);

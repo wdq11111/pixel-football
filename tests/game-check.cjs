@@ -38,6 +38,11 @@ async function open(browser, viewport, dpr = 1) {
   await page.waitForFunction(() => window.game && document.querySelectorAll('#hand .card').length === 4);
   return { page, external, errors, context };
 }
+/** 第 4 步起赛前有三步：没选过球队时先选阿森纳、用默认阵容，走到「选对手」。 */
+async function toStart(page) {
+  if (await page.locator('#step-club').isVisible()) await page.locator('[data-club="arsenal"]').first().tap();
+  if (await page.locator('#step-lineup').isVisible()) await page.locator('#lineup-next').tap();
+}
 const adv = (page, n, ms) => page.evaluate(([k, t]) => window.advanceGame(k, t), [n, ms ?? 1000 / 60]);
 const st = page => page.evaluate(() => {
   const m = window.game.match();
@@ -81,6 +86,7 @@ async function paletteCheck(page) {
     let geo = await hitSizes(page);
     assert(geo.minW >= 44 && geo.minH >= 44, `最小可点 ${geo.minW}x${geo.minH}`);
     assert.equal(geo.overflow, false);
+    await toStart(page);
     await page.locator('#start').tap();
     await page.locator('[data-speed="4"]').click();
     await adv(page, 120);
@@ -305,6 +311,7 @@ async function paletteCheck(page) {
     await adv(phone.page, 2);
     let pg = await hitSizes(phone.page);
     assert(pg.minW >= 44 && pg.minH >= 44, `手机最小可点 ${pg.minW}x${pg.minH}`);
+    await toStart(phone.page);
     await phone.page.locator('#start').tap();
     await adv(phone.page, 120);
     pg = await hitSizes(phone.page);
@@ -318,6 +325,7 @@ async function paletteCheck(page) {
 
     // 8. 性能：dpr 2，比赛进行中连续画 300 帧
     const perf = await open(browser, { width: 1180, height: 820 }, 2);
+    await toStart(perf.page);
     await perf.page.locator('#start').tap();
     await adv(perf.page, 60);
     const draw = await perf.page.evaluate(() => {

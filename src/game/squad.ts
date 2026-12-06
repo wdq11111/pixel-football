@@ -220,7 +220,7 @@ export function initSetup(onStart: () => void) {
     save();
   }
   function tap(id: string) {
-    if (selected && selected !== id) { swap(selected, id); selected = id; }
+    if (selected && selected !== id) { swap(selected, id); selected = null; }
     else selected = selected === id ? null : id;
     renderLineup();
   }

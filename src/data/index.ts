@@ -14,13 +14,16 @@ export interface Club extends ClubInfo { squad: PlayerCard[] }
 
 const sources: Record<string, string> = { ...tier1, ...tier2, ...tier3, ...tier4 };
 
-/** 解析一队名单文本。总评空的按 B6：号码 ≤ 30 为 base − 4，否则 base − 12，再加姓名哈希 −2…+2。 */
+/** 解析一队名单文本。总评空的按 B6：号码 ≤ 30 为 base − 4，否则 base − 12，再加姓名哈希 −2…+2；
+ *  已手工估了 ≥ 18 人的队（主力都认识），空着的一律按 base − 12（多是青训和第三门将）。 */
 export function parseRows(text: string, base: number): PlayerRow[] {
-  return text.trim().split('\n').map(line => {
+  const lines = text.trim().split('\n');
+  const known = lines.filter(line => (line.split('|')[3] ?? '').trim()).length;
+  return lines.map(line => {
     const [num, name, pos, overall, style, short] = line.split('|').map(s => s.trim());
     if (!positions.includes(pos as Pos)) throw new RangeError(`位置不合法：${line}`);
     const number = Number(num);
-    const auto = base - (number <= 30 ? 4 : 12) + strHash(name) % 5 - 2;
+    const auto = base - (number <= 30 && known < 18 ? 4 : 12) + strHash(name) % 5 - 2;
     return {
       number, name, pos: pos as Pos, overall: overall ? Number(overall) : auto,
       ...(style ? { style: style as Style } : {}), ...(short ? { short } : {}),

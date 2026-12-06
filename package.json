@@ -13,6 +13,7 @@
     "pixelize": "node --import tsx scripts/pixelize.ts",
     "batch": "node --import tsx scripts/batch.ts",
     "step2": "node --import tsx scripts/step2.ts",
+    "step3": "node --import tsx scripts/step3.ts",
     "viewer-check": "npm run build && node --import tsx tests/viewer-check.cjs"
   },
   "devDependencies": {

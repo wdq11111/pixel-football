@@ -22,16 +22,16 @@
 - 2026-12-06 第 2 步 2.9 收尾：`docs/engine-README.md` 补比赛层接口；逐条对照验收写在 `reports/step2/acceptance.md`，14 条里 13 条自动验证通过，第 14 条只差 iPad 实机。`npm test` 58 项全过（约 174 秒）。**第 2 步完成。**
 - 2026-12-06 写第 3 步规格 `docs/specs/iso-pixel-v1.md`（等距投影、球场位图、骨架生成像素小人、动画器、镜头、触屏界面、10 条验收），拆成 3.1–3.8。
 - 2026-12-06 第 3 步 3.1：`src/render/iso.ts`（2:1 等距投影/反投影/深度键/屏幕 8 方向）、`camera.ts`（跟球带前瞻与平滑、双指缩放定点、拖动转自由模式 4 秒后恢复、全场切换、关键时刻特写）、`palette.ts`（48 色 + 整数哈希）。`tests/render-iso.test.ts`、`render-camera.test.ts` 全过：种子 42 整场 hard 对 hard，跟球时 100% 帧球在可见区中间 70%。
+- 2026-12-06 第 3 步 3.2：`src/render/pitch.ts` 生成 1378×824 的调色板索引位图两层（背景：草皮 12 条条纹 + 草纹、白线、远侧两面阶梯看台和观众、阴影带、远侧广告牌和球门、三个角旗；前景：近侧球门、广告牌、角旗），约 70 ms。`npm run step3 -- sheets` 出 `reports/step3/pitch.png`。`tests/render-pitch.test.ts` 5 项全过（验收 3）。
 
 ## 下一步（按顺序，从上往下取）
 第 3 步「等距像素画面」，规格 `docs/specs/iso-pixel-v1.md`：
-1. **3.2 球场位图**：`src/render/pitch.ts`（草皮条纹、白线、球门、看台、广告牌、阴影，背景/前景两层）+ `tests/render-pitch.test.ts`（验收 3）+ `npm run step3 -- sheets` 出 `reports/step3/pitch.png`。
-2. **3.3 像素小人**：`src/render/sprites.ts`、`kits.ts`（骨架 → 8 方向 × 8 动作）+ `tests/render-sprites.test.ts`（验收 4）+ 动作表 `reports/step3/sprites.png`。
-3. **3.4 动画器**：`src/render/anim.ts` + `tests/render-anim.test.ts`（验收 5）。
-4. **3.5 画面页**：`game.dev.html` + `src/game/`（小缓冲区、插值、深度排序、跟球镜头、名牌），构建出单文件 `game.html`；先能看完整场。
-5. **3.6 触屏操作**：卡栏拖卡/点卡、点人轮盘、双指缩放/拖动/全场、战术抽屉、赛前/中场/终场浮层、关键时刻特写、手机横屏布局。
-6. **3.7 浏览器检查**：`tests/game-check.cjs`（验收 7、8），截图到 `reports/step3/`。
-7. **3.8 收尾**：`reports/step3/acceptance.md` 逐条对照、README 补说明。
+1. **3.3 像素小人**：`src/render/sprites.ts`、`kits.ts`（骨架 → 8 方向 × 8 动作）+ `tests/render-sprites.test.ts`（验收 4）+ 动作表 `reports/step3/sprites.png`。
+2. **3.4 动画器**：`src/render/anim.ts` + `tests/render-anim.test.ts`（验收 5）。
+3. **3.5 画面页**：`game.dev.html` + `src/game/`（小缓冲区、插值、深度排序、跟球镜头、名牌），构建出单文件 `game.html`；先能看完整场。
+4. **3.6 触屏操作**：卡栏拖卡/点卡、点人轮盘、双指缩放/拖动/全场、战术抽屉、赛前/中场/终场浮层、关键时刻特写、手机横屏布局。
+5. **3.7 浏览器检查**：`tests/game-check.cjs`（验收 7、8），截图到 `reports/step3/`。
+6. **3.8 收尾**：`reports/step3/acceptance.md` 逐条对照、README 补说明。
 - **用户待办**：iPad 实机打开 `viewer.html` 试玩出牌、拖卡、指令轮盘（第 2 步验收 14 的实机部分），以及 `tools/pixelizer.html`（像素化验收 6）；第 3 步完成后再试 `game.html`。
 
 ## 自定决定（用户不在期间，Claude 自行决定，可改）

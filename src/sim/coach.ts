@@ -85,6 +85,15 @@ export function coachCommands(match: Match, team: Team, level: CoachLevel): Matc
     if (want !== m && match.canTactic(team, 'mentality', want).ok) {
       commands.push({ team, tick: s.tick, type: 'tactic', field: 'mentality', value: want as -2 | -1 | 0 | 1 | 2 });
     }
+    // 第 7 步（polish-v1.md C2）：落后 60 分钟后压上逼抢、提防线；领先 75 分钟后防线后撤。
+    const t = s.tactics[team];
+    const press = diff < 0 && minute > 60 ? 'high' : 'mid';
+    const line = diff < 0 && minute > 60 ? 'high' : diff > 0 && minute > 75 ? 'low' : 'mid';
+    if (t.pressing !== press && match.canTactic(team, 'pressing', press).ok) {
+      commands.push({ team, tick: s.tick, type: 'tactic', field: 'pressing', value: press });
+    } else if (t.defensiveLine !== line && match.canTactic(team, 'defensiveLine', line).ok) {
+      commands.push({ team, tick: s.tick, type: 'tactic', field: 'defensiveLine', value: line });
+    }
   }
 
   if (level === 'cardless') return commands;

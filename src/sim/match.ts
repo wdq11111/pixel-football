@@ -6,7 +6,8 @@ import { cardById, validateDeck } from './cards';
 import type { Card, CardId } from './cards';
 import { coachCommands } from './coach';
 import type { CoachLevel } from './coach';
-import type { Command, Formation, Instruction, Mean, Player, State, Tactics, Team, TeamSetup } from './types';
+import type { Command, Effects, Formation, Instruction, Mean, Player, State, Tactics, Team, TeamSetup } from './types';
+import { attributes } from './types';
 
 export const ENERGY_UNIT = 200;
 export const ENERGY_MAX = 10 * ENERGY_UNIT;
@@ -23,7 +24,12 @@ export interface MatchOptions {
   teams?: readonly [TeamSetup, TeamSetup];
   decks: readonly [readonly CardId[], readonly CardId[]];
   coaches?: readonly [CoachLevel | null, CoachLevel | null];
+  /** 第 7 步难度加成（规格 polish-v1.md C2）：哪一队吃电脑难度加成。不给时 = 对面是玩家（coach null）的电脑队。 */
+  boost?: readonly [boolean, boolean];
 }
+
+/** C2：电脑难度加成（引擎点数，全部属性，体能除外）。 */
+export const DIFFICULTY_BOOST: Record<CoachLevel, number> = { easy: -3, normal: -0.75, hard: 3, cardless: 0 };
 
 type TacticField = Exclude<keyof Tactics, 'formation'>;
 export type MatchCommand = { team: Team; tick: number } & (
@@ -83,6 +89,16 @@ export class Match {
     this.sim = new Simulation({
       seed, ...(minutes === undefined ? {} : { minutes }), ...(means ? { means } : {}), ...(teams ? { teams } : {}),
     });
+    const boost = options.boost ?? [coaches[1] === null, coaches[0] === null];
+    for (const team of [0, 1] as const) {
+      const level = coaches[team];
+      const v = level && boost[team] ? DIFFICULTY_BOOST[level] : 0;
+      if (!v) continue;
+      const effects: Effects = {};
+      for (const k of attributes) if (k !== 'stamina') effects[k] = v;
+      this.sim.queueCommand({ type: 'addModifier', team, targetTick: 0,
+        modifier: { id: 'difficulty', durationTicks: this.sim.state.halfTicks * 2 + 1, effects } });
+    }
     const side = (team: Team): Side => {
       const rng = { rng: (seed ^ (team ? 0x3c6ef372 : 0x9e3779b9)) >>> 0 || 1 };
       const deck = [...options.decks[team]];

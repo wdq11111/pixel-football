@@ -8,7 +8,8 @@ import {
 } from '../src/sim/match';
 import type { MatchCommand, MatchOptions } from '../src/sim/match';
 
-const deck = presetDecks.player as CardId[];
+// 第 2 步时的玩家默认卡组（第 7 步默认卡组改了，这里的用例仍按原卡组写）。
+const deck = ['high_press', 'low_block', 'possession_play', 'long_shots', 'all_out', 'rally_cry', 'set_piece', 'tight_mark'] as CardId[];
 const opts = (seed: number, extra: Partial<MatchOptions> = {}): MatchOptions =>
   ({ seed, decks: [deck, presetDecks.normal as CardId[]], coaches: [null, null], ...extra });
 const advance = (m: Match, tick: number) => { while (m.tick < tick) m.step(); };

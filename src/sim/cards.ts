@@ -82,7 +82,7 @@ export const cardById: Readonly<Record<string, Card>> = Object.fromEntries(cards
 
 /** 预设卡组（观察器默认 / 教练 AI 用）。 */
 export const presetDecks: Readonly<Record<'player' | 'easy' | 'normal' | 'hard', readonly CardId[]>> = {
-  player: ['high_press', 'low_block', 'possession_play', 'long_shots', 'all_out', 'rally_cry', 'set_piece', 'tight_mark'],
+  player: ['high_press', 'composure', 'possession_play', 'long_shots', 'all_out', 'rotation', 'set_piece', 'tight_mark'],
   easy: ['possession_play', 'long_ball', 'wing_play', 'half_space', 'rally_cry', 'low_block', 'counter_attack', 'overlap'],
   normal: ['high_press', 'narrow_block', 'long_shots', 'all_out', 'composure', 'rotation', 'time_wasting', 'set_piece'],
   hard: ['high_press', 'offside_trap', 'second_ball', 'long_shots', 'all_out', 'rotation', 'back_three', 'time_wasting'],

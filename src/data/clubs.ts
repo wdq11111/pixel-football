@@ -4,9 +4,20 @@ import type { Formation } from '../sim/types';
 
 export interface ClubInfo {
   id: string; name: string; short: string; tier: 1 | 2 | 3 | 4; base: number; formation: Formation; uefa: number;
+  /** 协会（国家）代码，抽签同协会回避用（规格 season-v1.md A 节）。 */
+  country: string;
 }
+const country: Record<string, string> = {
+  liverpool: 'ENG', mancity: 'ENG', arsenal: 'ENG', astonvilla: 'ENG', manutd: 'ENG',
+  real: 'ESP', barcelona: 'ESP', atletico: 'ESP', betis: 'ESP', villarreal: 'ESP',
+  bayern: 'GER', dortmund: 'GER', leipzig: 'GER', stuttgart: 'GER',
+  inter: 'ITA', roma: 'ITA', napoli: 'ITA', como: 'ITA',
+  psg: 'FRA', lille: 'FRA', lens: 'FRA', sporting: 'POR', porto: 'POR', psv: 'NED', feyenoord: 'NED',
+  galatasaray: 'TUR', fenerbahce: 'TUR', bodo: 'NOR', viking: 'NOR', brugge: 'BEL', shakhtar: 'UKR',
+  slavia: 'CZE', lask: 'AUT', sabah: 'AZE', slovan: 'SVK', aek: 'GRE',
+};
 const c = (id: string, name: string, short: string, tier: ClubInfo['tier'], base: number, formation: Formation, uefa: number): ClubInfo =>
-  ({ id, name, short, tier, base, formation, uefa });
+  ({ id, name, short, tier, base, formation, uefa, country: country[id] });
 
 export const clubInfo: readonly ClubInfo[] = [
   c('psg', '巴黎圣日耳曼', '巴黎', 1, 85, '4-3-3', 52747),

@@ -22,6 +22,8 @@ const restartKinds: RestartKind[] = ['kickoff', 'throw_in', 'goal_kick', 'corner
 const GRAVITY = 9.81;
 const FRICTION = 3.5;
 const fatigue = (p: Player) => 0.78 + 0.22 * Math.min(1, p.energy * 2);
+// 引擎 v1.1 定位球（规格 polish-v1.md A1、A2）：扑出/封堵出底线 → 角球，边线附近抢断/受压解围出边线 → 界外球。
+export const SET_PIECE = { parryOut: 0.6, blockOut: 0.5, boxOut: 0.5, wideTouch: 0.45, tackleOut: 0.6, interceptOut: 0.6, passOut: 1, clearOut: 0.35, wing: 16 };
 
 export class Simulation {
   readonly state: State;
@@ -466,7 +468,7 @@ export class Simulation {
     Object.assign(b, {
       x: p.x, y: p.y, z: 0.12, vx: dx * speed / dist, vy: dy * speed / dist,
       vz: lift, owner: -1, last: p.id, availableAt: s.tick + 4,
-      flight: { kind, from: p.id, to, at: s.tick, x, y, checked: false },
+      flight: { kind, from: p.id, to, at: s.tick, x, y, checked: false, ...(s.entry && s.entry !== 'kickoff' ? { set: true as const } : {}) },
     });
     s.entry = null;
   }
@@ -533,9 +535,10 @@ export class Simulation {
     const directFreeKick = setPlay > 0 && s.entry === 'free_kick' && distance < 30;
     if ((!restart || directFreeKick) && p.role !== 'GK') {
       const longShot = bonus('longShot');
+      // setPlay 只在本队定位球开出后的 10 秒内有值：这段时间更愿意起脚（v1.1，有了角球后才需要）。
       const score = -0.12 + xg * 2.8 + x * 0.009 + mentality * 0.015 + perturb()
-        + 0.10 * longShot + (directFreeKick ? 0.10 * setPlay : 0) + (breakaway ? 0.05 * counterBonus : 0);
-      if (score > best && distance < 39 + 8 * longShot) { best = score; choice = 'shot'; }
+        + 0.10 * longShot + (directFreeKick ? 0.10 * setPlay : 0) + (breakaway ? 0.05 * counterBonus : 0) + 0.3 * setPlay;
+      if (score > best && distance < 39 + 8 * longShot + 6 * setPlay) { best = score; choice = 'shot'; }
     }
     if (!restart && x < -22 && pressure < 25) {
       const score = 0.42 + (p.role === 'GK' ? 0.18 : 0) + (t.style === 'direct' ? 0.16 : 0)
@@ -554,7 +557,11 @@ export class Simulation {
       const dist = length(tx - p.x, ty - p.y);
       const error = (1 - passing / 108) * (0.8 + dist * 0.075) * (pressure < 10 ? 1.5 : 1);
       const aimX = clamp(tx + (random(s) * 2 - 1) * error, -X + 0.3, X - 0.3);
-      const aimY = ty + (random(s) * 2 - 1) * error;
+      let aimY = ty + (random(s) * 2 - 1) * error;
+      // A2：往边路的长传有一定概率传大出边线（传球越差越容易）。
+      if (dist > 24 && Math.abs(ty) > SET_PIECE.wing && random(s) < SET_PIECE.passOut * (1 - passing / 100)) {
+        aimY = (ty > 0 ? 1 : -1) * (Y + 2 + random(s) * 4);
+      }
       const speed = clamp(Math.sqrt(2 * FRICTION * dist + 27) + passing * 0.035, 8, 24);
       this.kick(p, 'pass', aimX, aimY, speed, dist > 24 ? Math.min(6.6, dist * 0.13) : 0, receiver.id);
     } else if (choice === 'shot') {
@@ -570,8 +577,37 @@ export class Simulation {
       const height = 0.30 + random(s) * 1.70;
       this.kick(p, 'shot', side * X, aim, speed, (height - 0.12) / Math.max(DT, time) + GRAVITY * time / 2);
     } else if (choice === 'clear') {
-      this.kick(p, 'clear', X * side, (random(s) - 0.5) * 66, 22 + passing * 0.078, 7);
+      if (random(s) < SET_PIECE.clearOut) {
+        const sy = p.y >= 0 ? 1 : -1;
+        this.kick(p, 'clear', clamp(p.x + side * (15 + random(s) * 20), -X + 1, X - 1), sy * (Y + 3), 20 + passing * 0.06, 5);
+      } else this.kick(p, 'clear', X * side, (random(s) - 0.5) * 66, 22 + passing * 0.078, 7);
     }
+  }
+
+  /** A1：把球弹向底线上门柱外 min–max 米的一点（xy 直线，越线点一定在门柱外），最后触球 = p。 */
+  private deflectOut(p: Player, side: number, min: number, max: number) {
+    const s = this.state;
+    const b = s.ball;
+    const sign = b.y > 0 ? 1 : b.y < 0 ? -1 : random(s) < 0.5 ? -1 : 1;
+    const ty = sign * (POST + min + random(s) * (max - min));
+    const dx = side * X - b.x;
+    const dy = ty - b.y;
+    const dist = length(dx, dy) || 1;
+    const speed = clamp(Math.sqrt(2 * FRICTION * dist) + 4, 7, 16);
+    Object.assign(b, { vx: dx * speed / dist, vy: dy * speed / dist, vz: 2, owner: -1, last: p.id,
+      availableAt: s.tick + 8, flight: null });
+  }
+
+  /** A2：边线附近抢断把球捅出边线，最后触球 = 抢断人 q。 */
+  private pokeOut(q: Player, p: Player) {
+    const s = this.state;
+    const b = s.ball;
+    const y = clamp(p.y, -Y, Y);
+    const vy = Math.sqrt(2 * FRICTION * (Y - Math.abs(y))) + 2 + random(s) * 2;
+    Object.assign(b, { x: clamp(p.x, -X, X), y, z: 0, vx: (random(s) - 0.5) * 4,
+      vy: (y > 0 ? 1 : -1) * vy, vz: 0, owner: -1, last: q.id, availableAt: s.tick + 8, flight: null });
+    s.entry = null;
+    s.nextDuel = Math.max(s.nextDuel, s.tick + 4);
   }
 
   private duel() {
@@ -605,7 +641,8 @@ export class Simulation {
       const t = s.totals[q.team];
       t.tackles++;
       if (front) t.attackingHalfTackles++;
-      this.take(q, 7);
+      if (Math.abs(p.y) > SET_PIECE.wing && random(s) < SET_PIECE.tackleOut) this.pokeOut(q, p);
+      else this.take(q, 7);
     }
   }
 
@@ -635,6 +672,7 @@ export class Simulation {
     const caught = random(s) < clamp(0.40 + rating * 0.005 - gap * 0.047, 0.17, 0.92);
     this.emit('save', { team, player: gk.id, other: shooter.id, success: caught, x: b.x, y: b.y });
     if (caught) this.take(gk, 13);
+    else if (random(s) < SET_PIECE.parryOut) this.deflectOut(gk, side, 1.5, 6);
     else {
       b.flight = null;
       b.last = gk.id;
@@ -665,7 +703,8 @@ export class Simulation {
         if (b.flight?.kind === 'shot' && last === attack) s.totals[attack].onTarget++;
         this.emit('goal', { team: attack, player: scorer, x: ex, y });
         this.kickoff(defense);
-      } else if (last === defense) {
+      } else if (last === defense || (b.flight?.kind === 'shot' && random(s) < SET_PIECE.wideTouch)) {
+        // 射偏的球有一部分算擦到防守球员（A1）。
         this.emit('out', { team: attack, x: ex, y, restart: 'corner' });
         this.place('corner', attack, ex, y < 0 ? -Y : Y, 16);
       } else {
@@ -720,13 +759,31 @@ export class Simulation {
       if (dist < best && dist < radius * radius) { best = dist; receiver = p; }
     }
     if (receiver) {
-      if (shot && speed > 9) {
+      const side = shot ? direction(s.players[f!.from].team, s) : 0;
+      if (shot && speed > 9 && X - b.x * side < 30 && random(s) < SET_PIECE.blockOut) {
+        this.deflectOut(receiver, side, 1, 10);
+      } else if (shot && speed > 9) {
         b.flight = null;
         b.last = receiver.id;
         b.vx *= -0.26;
         b.vy = (b.vy + (random(s) - 0.5) * speed) * 0.49;
         b.vz = 2.4;
         b.availableAt = s.tick + 6;
+      } else if (f?.kind === 'pass' && receiver.team !== s.players[f.from].team && receiver.role !== 'GK' &&
+          !f.set && X + b.x * direction(receiver.team, s) < 16 && Math.abs(b.y) < 20 &&
+          this.firstDistance[opponent(receiver.team)] < 16 && random(s) < SET_PIECE.boxOut) {
+        // A1：禁区里断下运动战传中，顶出/挡出底线（定位球传中不算，免得角球连角球）。
+        this.finishPass(receiver.id);
+        this.deflectOut(receiver, -direction(receiver.team, s), 1, 12);
+      } else if (f?.kind === 'pass' && receiver.team !== s.players[f.from].team && Math.abs(b.y) > SET_PIECE.wing &&
+          this.firstDistance[opponent(receiver.team)] < 16 && random(s) < SET_PIECE.interceptOut) {
+        // A2：边路受压（4 米内有对手）断下传球，直接大脚踢出边线。
+        this.finishPass(receiver.id);
+        const sy = b.y > 0 ? 1 : -1;
+        const back = -direction(receiver.team, s);
+        b.x = receiver.x;
+        b.y = receiver.y;
+        this.kick(receiver, 'clear', clamp(receiver.x - back * (5 + random(s) * 15), -X + 1, X - 1), sy * (Y + 4), 18, 4);
       } else {
         const hold = s.tactics[receiver.team].style === 'possession' ? 13 : 5;
         this.take(receiver, hold);

@@ -72,7 +72,7 @@ export const rules: Record<string, Rule[]> = {
   set_piece: [['setShots', 'ratio', 1.25]],
   corner_header: [['boxPasses', 'ratio', 1.15]],
   long_shots: [['longShots', 'ratio', 1.5]],
-  rotation: [['oppTackles', 'ratio', 0.92]],
+  rotation: [['oppTackleRate', 'ratio', 0.92]],
   narrow_block: [['spread', 'delta', -2]],
   sweeper_keeper: [['gkX', 'delta', 3]],
   time_wasting: [['deadTicks', 'ratio', 1.3]],

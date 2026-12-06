@@ -7,7 +7,7 @@ export interface Metrics {
   ticks: number;
   dfX: number; teamX: number; spread: number; gkX: number;
   fbX: number; fwX: number; mfX: number;
-  atkTackles: number; oppTackles: number; energyUsed: number; possession: number;
+  atkTackles: number; oppTackles: number; possTicks: number; energyUsed: number; possession: number;
   passes: number; completed: number; passAcc: number; passDist: number; wideShare: number;
   shots: number; longShots: number; ownOffsides: number; oppOffsides: number;
   deadTicks: number; recoveries: number; counterAdvance: number; counterShots: number; transition: number; burstSpeed: number; boxPasses: number; setShots: number; markDist: number;
@@ -80,7 +80,7 @@ export class Recorder {
       const dist = Math.hypot(f.x - s.ball.x, f.y - s.ball.y);
       this.passDistSum += dist; this.passN++;
       if (Math.abs(f.y) > 18) this.wide++;
-      if (f.x * side > 36 && Math.abs(f.y) < 20) this.inc('boxPasses');
+      if (f.x * side > 36 && Math.abs(f.y) < 20 && !f.set) this.inc('boxPasses'); // 只算运动战传中（v1.1 有了角球）
       if (s.tick - 1 - s.gainTick < 145 && s.controlTeam === team) { this.advSum += (f.x - s.ball.x) * side; this.advN++; }
     }
     // 抢到无主球：上一 tick 无人控球、非定位球，且不是本队队友传给本队的球。
@@ -89,7 +89,9 @@ export class Recorder {
       const ownPass = pf && pf.kind === 'pass' && s.players[pf.from].team === team;
       if (!ownPass) this.inc('recoveries');
     }
-    if (s.entry && s.entry !== this.prevEntry && s.controlTeam === team && s.entry !== 'kickoff') this.setPieceAt = s.tick;
+    // 定位球射门只算任意球和角球之后（引擎 v1.1 有了大量界外球和球门球，规格 polish-v1.md A）。
+    if (s.entry && s.entry !== this.prevEntry && s.controlTeam === team &&
+        (s.entry === 'corner' || s.entry === 'free_kick' || s.entry === 'indirect_free_kick')) this.setPieceAt = s.tick;
     if (this.mark) {
       const a = s.players[this.mark.marker], b = s.players[this.mark.target];
       if (a.onPitch && b.onPitch) this.add('markDist', Math.hypot(a.x - b.x, a.y - b.y));
@@ -126,7 +128,7 @@ export class Recorder {
       dfX: mean('dfX'), teamX: mean('teamX'), spread: mean('spread'), gkX: mean('gkX'),
       fbX: mean('fbX'), fwX: mean('fwX'), mfX: mean('mfX'),
       atkTackles: me.attackingHalfTackles - m0.attackingHalfTackles,
-      oppTackles: them.tackles - o0.tackles,
+      oppTackles: them.tackles - o0.tackles, possTicks: poss,
       energyUsed: me.energyUsed - m0.energyUsed,
       possession: poss + opp ? poss / (poss + opp) : 0.5,
       passes, completed, passAcc: passes ? completed / passes : 0,
@@ -143,7 +145,7 @@ export class Recorder {
 
 /** 多场汇总：计数类求和，均值类按场平均。 */
 export function aggregate(list: Metrics[]) {
-  const sumKeys = ['atkTackles', 'oppTackles', 'energyUsed', 'passes', 'completed', 'shots', 'longShots',
+  const sumKeys = ['atkTackles', 'oppTackles', 'possTicks', 'energyUsed', 'passes', 'completed', 'shots', 'longShots',
     'ownOffsides', 'oppOffsides', 'deadTicks', 'recoveries', 'setShots', 'counterShots', 'boxPasses'] as const;
   const out: Record<string, number> = {};
   for (const key of Object.keys(list[0]) as (keyof Metrics)[]) {
@@ -153,5 +155,7 @@ export function aggregate(list: Metrics[]) {
       : values.reduce((a, b) => a + b, 0) / values.length;
   }
   out.passAcc = out.passes ? out.completed / out.passes : 0;
+  // 每 1000 tick 本队控球被对方抢断的次数（规格 polish-v1.md：控球多了抢断次数也会多，用比率才公平）。
+  out.oppTackleRate = out.possTicks ? out.oppTackles * 1000 / out.possTicks : 0;
   return out;
 }

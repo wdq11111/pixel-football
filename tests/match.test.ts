@@ -1,7 +1,7 @@
 // 规格 command-cards-v1.md 验收 2–6、8：比赛层规则。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { presetDecks } from '../src/sim/cards';
+import { cardById, presetDecks } from '../src/sim/cards';
 import type { CardId } from '../src/sim/cards';
 import {
   ENERGY_UNIT, INSTRUCTION_COOLDOWN, Match, TACTIC_COOLDOWN, hashMatch, replayMatch,
@@ -158,7 +158,7 @@ test('验收 8：一次性卡待命→本队定位球触发→到期；同组顶
   g.step();
   assert.deepEqual(g.state.sides[0].active.map(a => a.card), ['low_block']);
   assert.equal(g.sim.state.modifiers[0].length, 1);
-  assert.equal(g.sim.state.bonuses[0].line, -5);
+  assert.equal(g.sim.state.bonuses[0].line, cardById.low_block.effects.line);
 
   // 三中卫变阵：到期改回；期间手动改阵型则不改回
   const f = new Match(opts(5, { decks: [['back_three', ...deck.slice(0, 7)], deck] }));

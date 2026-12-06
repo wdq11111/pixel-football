@@ -58,7 +58,7 @@ export interface Ball extends Vec {
   z: number; vx: number; vy: number; vz: number;
   owner: number; last: number; availableAt: number;
   flight: { kind: 'pass' | 'shot' | 'clear'; from: number; to: number; at: number;
-    x: number; y: number; checked: boolean } | null;
+    x: number; y: number; checked: boolean; set?: true } | null;
 }
 export type EventType = RestartKind | 'pass' | 'shot' | 'save' | 'goal' | 'out' | 'foul'
   | 'yellow' | 'red' | 'offside' | 'substitution' | 'half_time' | 'full_time' | 'command_rejected';

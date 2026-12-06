@@ -1,5 +1,5 @@
 // 欧冠赛季（规格 season-v1.md）：抽签、排赛程、积分榜、后台模拟、点球大战、淘汰赛、赛季推进、存档。
-// 纯逻辑，遵守 src/sim 的确定性禁令（不碰 DOM，不用 Math.random、Date、三角/指数函数）。
+// 纯逻辑，遵守 src/sim 的确定性禁令（不碰 DOM、不用随机数和时间函数、不用三角/指数函数）。
 import { random } from './model';
 import { strHash } from './roster';
 

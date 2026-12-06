@@ -17,7 +17,9 @@
     "viewer-check": "npm run build && node --import tsx tests/viewer-check.cjs",
     "game-check": "npm run build && node --import tsx tests/game-check.cjs",
     "step4": "node --import tsx scripts/step4.ts",
-    "squad-check": "npm run build && node --import tsx tests/squad-check.cjs"
+    "squad-check": "npm run build && node --import tsx tests/squad-check.cjs",
+    "step5": "node --import tsx scripts/step5.ts",
+    "season-check": "npm run build && node --import tsx tests/season-check.cjs"
   },
   "devDependencies": {
     "@types/node": "22.15.30",

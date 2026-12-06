@@ -96,3 +96,11 @@ console.assert(hashMatch(rerun) === hashMatch(match));
 - 逻辑：`src/sim/season.ts`（抽签与排赛程、积分榜 11 条排名规则、点球大战、单场结果、淘汰赛对阵树、赛季推进、存档校验），`src/sim/campaign.ts`（用 36 队真实数据建赛季、生成阵容、后台模拟）。都遵守 `src/sim` 的确定性禁令：同一赛季种子永远同样的抽签和比分。
 - 界面：`src/game/season-ui.ts`（主菜单、新赛季、抽签页、赛季主页、本轮比分、赛季结束页），`src/game/main.ts` 负责把赛季那一场放进比赛页（主客球衣、轮次名、终场记录结果）。
 - 检查：`npm test`（新增 `season-draw`、`season-table`、`season-sim`、`season-flow`、`season-realism`）；`npm run step5 -- season` 出真实感报告 `reports/step5/season.txt`；`npm run season-check` 在离线 Chromium 里走验收 9，结果 `reports/step5/season-check.txt`，截图 `reports/step5/`。
+
+## 第 6 步：经营与卡牌获取
+
+规格见 `docs/specs/career-v1.md`。主菜单「新经营」选球队和难度开始一个经营档（存在浏览器本地 `pf-career`，第 5 步的 `pf-season` 自动升级）。在欧冠赛季之上加了：经费、体能/状态/伤停/停赛/成长、转会市场（夏窗、冬窗、AI 报价）、两种卡包、赢球三选一、16 张事件卡、战术卡收藏、存档导出导入、多赛季。
+
+- 逻辑（都在 `src/sim`，遵守确定性禁令）：`career.ts`（经营档结构、归属与改号、比赛用球队、存档与导出导入）、`manage.ts`（赛后更新、奖金、伤停与自动选阵、经营里的模拟）、`market.ts`（身价、窗口、买卖、AI 报价、电脑球队保底）、`packs.ts`（卡包、三选一）、`events.ts`（事件卡）、`flow.ts`（把一场比赛之后的流程串起来、开赛前阻塞项、自动推进、下一季）。引擎加了可选的开场体能 `TeamSetup.players[].energy`，`Result.detail` 记玩家球队每人的上场/体能/牌/被犯规。
+- 界面：`src/game/season-ui.ts`（主页经费、球队/转会/卡包分页、开包动画、三选一与事件卡弹窗、下一季、导出导入），`src/game/squad.ts`（卡片上的体能条、状态箭头、等级、伤停锁定），`src/game/main.ts`（赛季卡组只能用拥有的卡）。
+- 检查：`npm test`（新增 `career-*` 7 个文件）；`npm run step6 -- economy` 出经济模拟报告 `reports/step6/economy.txt`；`npm run career-check` 在离线 Chromium 里走验收 11，结果 `reports/step6/career-check.txt`，截图 `reports/step6/`。

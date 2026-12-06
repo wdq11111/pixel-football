@@ -64,7 +64,7 @@ test('状态：进球 +1、连续首发第 4/7 场 −1、替补上场清零、�
   assert.equal(c.players[striker].form, 2, '上限 +2');
 });
 
-test('成长：上场 +1、首发 +1、进球 +1（最多 3）、赢 +1；门槛 8 + 4×(等级−1)，最高 5 级', () => {
+test('成长：上场 +1、首发 +1、进球 +1（最多 3）、赢 +1；门槛 10 + 5×(等级−1)，最高 5 级', () => {
   const c = newCareer(3, 'arsenal', 'normal');
   const st = c.lineup.starters[10], sub = c.lineup.bench[2];
   const played = [...c.lineup.starters, sub];
@@ -72,9 +72,11 @@ test('成长：上场 +1、首发 +1、进球 +1（最多 3）、赢 +1；门槛
   assert.equal(c.players[st].xp, 1 + 1 + 3 + 1);
   assert.equal(c.players[sub].xp, 1 + 1);
   play(c, { score: [1, 1] });
+  assert.equal(c.players[st].level, 1);
+  play(c, { score: [1, 1] });
   assert.equal(c.players[st].level, 2);
-  assert.equal(c.players[st].xp, 6 + 2 - 8);
-  assert.deepEqual([1, 2, 3, 4].map(xpNeed), [8, 12, 16, 20]);
+  assert.equal(c.players[st].xp, 6 + 2 + 2 - 10);
+  assert.deepEqual([1, 2, 3, 4].map(xpNeed), [10, 15, 20, 25]);
   for (let k = 0; k < 40; k++) { play(c, { score: [3, 0], scorers: [st, st, st] }); clearInjuries(c); for (const x of Object.values(c.players)) x.ban = 0; }
   assert.equal(c.players[st].level, 5);
 });

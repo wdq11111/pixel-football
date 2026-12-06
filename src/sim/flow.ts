@@ -2,7 +2,9 @@
 // 开赛前的阻塞项；自动经理（测试、经济报告用）。纯逻辑，遵守 src/sim 的确定性禁令。
 import { currentRound, pending, playerOutcome } from './season';
 import type { Result } from './season';
-import { newCareer } from './career';
+import { addMoney, newCareer, PARTICIPATION, squadIds, tierBudget } from './career';
+import { clubById, clubs } from '../data/index';
+import { mix, newSeason } from './season';
 import type { Career } from './career';
 import { autoCareerLineup, careerRecord, careerSimulate, lineupProblem } from './manage';
 import { syncMarket } from './market';
@@ -81,4 +83,28 @@ export function autoRound(c: Career, policy: AutoPolicy = {}): number {
 export function autoSeason(c: Career, policy: AutoPolicy = {}) {
   while (currentRound(c.season) !== null) autoRound(c, policy);
   clearBlockers(c, policy);
+}
+
+// ———————————————————————— 多赛季（J 节） ————————————————————————
+
+/** 赛季结束后进入下一季：保留名单、等级、经验、状态、经费、收藏、世界归属；清伤停黄牌、体能回满；发下季经费；重新抽签。 */
+export function nextSeason(c: Career) {
+  const s = c.season;
+  if (!s.champion) throw new RangeError('赛季还没结束');
+  c.history.push({ seasonNo: c.seasonNo, outcome: playerOutcome(s) ?? '—', champion: s.champion });
+  for (const id of squadIds(c, c.club)) {
+    const st = c.players[id];
+    Object.assign(st, { fitness: 100, injury: 0, ban: 0, yellows: 0, starts: 0, idle: 0, apps: 0, goals: 0 });
+  }
+  c.seasonNo++;
+  const seed = mix(c.seed, `season-${c.seasonNo}`);
+  c.season = newSeason(clubs.map(x => ({ id: x.id, tier: x.tier, country: x.country })), seed, c.club, s.level);
+  c.done = [];
+  c.pending = { offers: [] };
+  c.recentEvents = [];
+  delete c.leak;
+  addMoney(c, PARTICIPATION, 'prize', `第 ${c.seasonNo} 季欧冠参赛奖金`);
+  addMoney(c, Math.floor(tierBudget[clubById(c.club)!.tier] / 2), 'budget', `第 ${c.seasonNo} 季预算`);
+  if (lineupProblem(c)) c.lineup = autoCareerLineup(c);
+  syncMarket(c);
 }

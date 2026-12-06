@@ -27,7 +27,7 @@ test('窗口：只在第 1 场前（夏窗）和联赛阶段结束到第 9 轮�
   assert.equal(seen[9], null);
 });
 
-test('买入：五个前提各有被拒用例；买入后归属、对方阵容、号码与经费正确', () => {
+test('买入：六个前提各有被拒用例；买入后归属、对方阵容、号码与经费正确', () => {
   const c = newCareer(12, 'arsenal', 'normal');
   const target = [...aiLineupOf(c, 'real').starters].sort((x, y) => askPrice(c, x) - askPrice(c, y))[0];
   assert.equal(askPrice(c, target), Math.floor(playerValue(c, target) * 1.3 / 10 + 0.5) * 10, '首发要价 ×1.3');
@@ -52,6 +52,11 @@ test('买入：五个前提各有被拒用例；买入后归属、对方阵容�
   for (const p of aek) { const why = buyProblem(floorCase, p.id); if (why) { refused = why; break; } buy(floorCase, p.id); }
   assert.match(refused, /不肯放人/);
   assert.ok(aiFloorsOk(floorCase));
+  // 看不上弱队：萨巴赫买皇马首发。
+  const weak = newCareer(12, 'sabah', 'normal');
+  weak.money = 1e6;
+  const realStar = [...aiLineupOf(weak, 'real').starters].sort((x, y) => askPrice(weak, y) - askPrice(weak, x))[0];
+  assert.match(buyProblem(weak, realStar) ?? '', /看不上/);
   // 窗口关闭。
   const closed: Career = JSON.parse(JSON.stringify(c));
   careerRound(closed);

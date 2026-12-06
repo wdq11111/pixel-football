@@ -19,7 +19,9 @@
     "step4": "node --import tsx scripts/step4.ts",
     "squad-check": "npm run build && node --import tsx tests/squad-check.cjs",
     "step5": "node --import tsx scripts/step5.ts",
-    "season-check": "npm run build && node --import tsx tests/season-check.cjs"
+    "season-check": "npm run build && node --import tsx tests/season-check.cjs",
+    "step6": "node --import tsx scripts/step6.ts",
+    "career-check": "npm run build && node --import tsx tests/career-check.cjs"
   },
   "devDependencies": {
     "@types/node": "22.15.30",

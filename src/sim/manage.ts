@@ -21,7 +21,7 @@ const stagePrizeName = { r16: '进 16 强', qf: '进 8 强', sf: '进半决赛',
 
 export const RECOVERY = 0.75;
 export const MAX_LEVEL = 5;
-export const xpNeed = (level: number) => 8 + 4 * (level - 1);
+export const xpNeed = (level: number) => 10 + 5 * (level - 1);
 const clampForm = (v: number) => Math.max(-2, Math.min(2, v));
 /** 受伤概率（B3）。 */
 export const injuryChance = (fouled: number, endEnergy: number) => 0.015 + 0.02 * fouled + (endEnergy < 20 ? 0.02 : 0);

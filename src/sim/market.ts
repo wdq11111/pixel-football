@@ -65,6 +65,11 @@ export const isAiStarter = (c: Career, id: string) => aiLineupOf(c, ownerOf(c, i
 export function askPrice(c: Career, id: string): number {
   return round10(playerValue(c, id) * (isAiStarter(c, id) ? 1.3 : 1));
 }
+/** 玩家首发均分（含等级）：用来判断球员肯不肯来（D3）。 */
+export function teamLevel(c: Career): number {
+  return c.lineup.starters.reduce((a, id) => a + baseCard(id)!.overall + (c.players[id]?.level ?? 1) - 1, 0) / 11;
+}
+export const ATTRACT_GAP = 8;
 export function buyProblem(c: Career, id: string): string | null {
   if (!baseCard(id)) return '没有这名球员';
   const from = ownerOf(c, id);
@@ -73,6 +78,7 @@ export function buyProblem(c: Career, id: string): string | null {
   if (squadIds(c, c.club).length >= MAX_SQUAD) return `名单已满 ${MAX_SQUAD} 人`;
   if (c.money < askPrice(c, id)) return '经费不足';
   if (!aiCanLose(c, from, id)) return `${clubById(from)!.short}不肯放人（人数不够）`;
+  if (baseCard(id)!.overall > teamLevel(c) + ATTRACT_GAP) return '球员看不上你的球队（总评比你的首发均分高 8 以上）';
   return null;
 }
 export function buy(c: Career, id: string): number {

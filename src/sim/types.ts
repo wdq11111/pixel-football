@@ -37,7 +37,12 @@ export type Command = { team: Team; targetTick: number } & (
   | { type: 'playerInstruction'; playerId: number; kind: Instruction | null; targetPlayerId?: number }
   | { type: 'addModifier'; modifier: Modifier }
 );
-export interface Options { seed: number; minutes?: number; means?: readonly [Mean, Mean] }
+/** 自定球队（规格 squad-v1.md C4）：18 人，前 11 为首发（按阵型位置顺序），后 7 为替补。 */
+export interface TeamSetup {
+  formation: Formation;
+  players: readonly { number: number; goalkeeper: boolean; attributes: Attributes }[];
+}
+export interface Options { seed: number; minutes?: number; means?: readonly [Mean, Mean]; teams?: readonly [TeamSetup, TeamSetup] }
 export interface Vec { x: number; y: number }
 export interface Player extends Vec {
   id: number; team: Team; number: number; attributes: Attributes;

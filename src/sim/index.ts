@@ -1,5 +1,5 @@
 import {
-  BAR, DT, POST, X, Y, clamp, defaults, direction, formations, generateTeam,
+  BAR, DT, POST, X, Y, buildTeam, clamp, defaults, direction, formations, generateTeam,
   length, opponent, random, shape, square, totals,
 } from './model';
 import { attributes, tacticEffects } from './types';
@@ -34,16 +34,19 @@ export class Simulation {
   private readonly secondDistance = [0, 0];
 
   constructor(options: Options) {
-    const { seed, minutes = 6, means = [65, 65] } = options;
+    const { seed, minutes = 6, means = [65, 65], teams } = options;
     if (!Number.isFinite(minutes) || minutes < 5 || minutes > 8) throw new RangeError('Invalid duration');
-    const home = generateTeam(seed, 0, means[0]);
-    const away = generateTeam(seed, 1, means[1]);
-    this.initial = copy({ seed, minutes, means });
+    const home = teams ? buildTeam(teams[0], 0) : generateTeam(seed, 0, means[0]);
+    const away = teams ? buildTeam(teams[1], 1) : generateTeam(seed, 1, means[1]);
+    this.initial = copy(teams ? { seed, minutes, means, teams } : { seed, minutes, means });
     this.state = {
       seed, halfTicks: Math.floor(minutes * 600 + 0.5), tick: 0, clock: 0,
       rng: (seed ^ 0x78d478a9) >>> 0 || 1, phase: 'first', players: [...home, ...away],
       ball: { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, owner: -1, last: -1, availableAt: 0, flight: null },
-      tactics: [defaults(), defaults()], bonuses: [{}, {}], modifiers: [[], []],
+      tactics: [
+        { ...defaults(), ...(teams ? { formation: teams[0].formation } : {}) },
+        { ...defaults(), ...(teams ? { formation: teams[1].formation } : {}) },
+      ], bonuses: [{}, {}], modifiers: [[], []],
       score: [0, 0], totals: [totals(), totals()], events: [], restart: null,
       entry: null, gainTick: 0, controlTeam: null, opens: 0, nextDuel: 0,
     };

@@ -6,7 +6,7 @@ import { cardById, validateDeck } from './cards';
 import type { Card, CardId } from './cards';
 import { coachCommands } from './coach';
 import type { CoachLevel } from './coach';
-import type { Command, Formation, Instruction, Mean, Player, State, Tactics, Team } from './types';
+import type { Command, Formation, Instruction, Mean, Player, State, Tactics, Team, TeamSetup } from './types';
 
 export const ENERGY_UNIT = 200;
 export const ENERGY_MAX = 10 * ENERGY_UNIT;
@@ -19,6 +19,8 @@ export const HAND_SIZE = 4;
 
 export interface MatchOptions {
   seed: number; minutes?: number; means?: readonly [Mean, Mean];
+  /** 自定两队阵容（规格 squad-v1.md C4），给定时忽略 means。 */
+  teams?: readonly [TeamSetup, TeamSetup];
   decks: readonly [readonly CardId[], readonly CardId[]];
   coaches?: readonly [CoachLevel | null, CoachLevel | null];
 }
@@ -77,8 +79,10 @@ export class Match {
     }
     this.coaches = [coaches[0], coaches[1]];
     this.options = copy({ ...options, coaches: this.coaches });
-    const { seed, minutes, means } = options;
-    this.sim = new Simulation({ seed, ...(minutes === undefined ? {} : { minutes }), ...(means ? { means } : {}) });
+    const { seed, minutes, means, teams } = options;
+    this.sim = new Simulation({
+      seed, ...(minutes === undefined ? {} : { minutes }), ...(means ? { means } : {}), ...(teams ? { teams } : {}),
+    });
     const side = (team: Team): Side => {
       const rng = { rng: (seed ^ (team ? 0x3c6ef372 : 0x9e3779b9)) >>> 0 || 1 };
       const deck = [...options.decks[team]];

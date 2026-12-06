@@ -1,5 +1,5 @@
 import { attributes } from './types';
-import type { Attributes, Formation, Mean, Player, Role, State, Tactics, Team, Totals } from './types';
+import type { Attributes, Formation, Mean, Player, Role, State, Tactics, Team, TeamSetup, Totals } from './types';
 
 export const DT = 0.05;
 export const X = 52.5;
@@ -63,6 +63,30 @@ export function generateTeam(seed: number, team: Team, mean: Mean = 65): Player[
     return {
       id: team * 18 + number, team, number: number + 1, attributes: ratings, slot,
       role: shape['4-3-3'][number % 11].role, goalkeeper: number === 0 || number === 11,
+      onPitch: slot >= 0, sentOff: false, used: slot >= 0, yellows: 0, energy: 1,
+      x: 0, y: 0, vx: 0, vy: 0, tx: 0, ty: 0, instruction: null,
+    };
+  });
+}
+
+/** 按自定球队生成 18 名球员（规格 squad-v1.md C4）。 */
+export function buildTeam(setup: TeamSetup, team: Team): Player[] {
+  if (!setup || !formations.includes(setup.formation)) throw new RangeError('Invalid formation');
+  if (!Array.isArray(setup.players) || setup.players.length !== 18) throw new RangeError('Team needs 18 players');
+  return setup.players.map((input, index) => {
+    const ratings = {} as Attributes;
+    for (const key of attributes) {
+      const value = input.attributes?.[key];
+      if (!Number.isFinite(value) || value < 0 || value > 99) throw new RangeError('Invalid attribute');
+      ratings[key] = value;
+    }
+    if (!Number.isInteger(input.number) || input.number < 1 || input.number > 99) throw new RangeError('Invalid number');
+    const slot = index < 11 ? index : -1;
+    const role: Role = slot >= 0 ? shape[setup.formation][slot].role : input.goalkeeper ? 'GK' : 'MF';
+    if (slot === 0 && !input.goalkeeper) throw new RangeError('Slot 0 must be a goalkeeper');
+    return {
+      id: team * 18 + index, team, number: input.number, attributes: ratings, slot,
+      role, goalkeeper: !!input.goalkeeper,
       onPitch: slot >= 0, sentOff: false, used: slot >= 0, yellows: 0, energy: 1,
       x: 0, y: 0, vx: 0, vy: 0, tx: 0, ty: 0, instruction: null,
     };

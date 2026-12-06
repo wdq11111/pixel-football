@@ -70,3 +70,12 @@ console.assert(hashMatch(rerun) === hashMatch(match));
 - 状态：`match.state.sides[team]`（能量单位、手牌、队列、生效中的卡、冷却、换人数），`match.state.events`（出牌/触发/到期/被拒）。引擎事件仍在 `match.sim.state.events`。
 - 数值：能量 1 点 = 200 单位，每 tick +1，上限 10 点，开场 4 点；指令每人 400 tick 冷却、每队同时 3 人；战术字段 200 tick 冷却；换人 5 次；中场清零冷却。
 - 报告与检查：`npm run step2 -- cards`（24 张卡 A/B，写 `reports/step2/cards.txt`）、`npm run viewer-check`（构建并在离线 Chromium 里自动操作观察器）。
+
+## 第 3 步：等距像素画面（`game.html`）
+
+规格见 `docs/specs/iso-pixel-v1.md`。直接用浏览器打开根目录的 **`game.html`**（单文件、断网可用），点「开始比赛」。模拟层一行没改，画面只读状态。
+
+- 操作：把卡拖到球场上出牌（或点卡再点球场），紧逼核心拖到红衣球员身上；点蓝衣球员弹指令轮盘；双指缩放、单指拖动看别处（4 秒后自动回到跟球），电脑上用滚轮；右上「全场/跟球」切换；「☰」展开战术抽屉（战术、换人、对手难度、种子、卡组、重新开始）。进球时画面定格 2.5 秒播庆祝，红黄牌慢放并拉近。
+- 代码：`src/render/`（纯逻辑，可在 Node 里测）= `iso.ts` 投影、`camera.ts` 镜头、`pitch.ts` 球场位图、`sprites.ts` 骨架生成像素小人、`kits.ts` 球衣、`anim.ts` 动画器、`palette.ts` 48 色；`src/game/` = 页面（`main.ts` 界面与循环、`render.ts` 绘制）。
+- 画法：所有东西先画在「美术像素」小缓冲区里（只用调色板颜色，不用半透明），再最近邻放大到屏幕；名牌在放大后用系统字体画。
+- 构建与检查：`npm run build` 同时输出 `dist/viewer.html`（第 2 步俯视调试）和 `dist/game.html`（并复制到根目录）；`npm run step3 -- sheets` 出 `reports/step3/pitch.png` 和小人动作表 `sprites.png`；`npm run game-check` 在离线 Chromium 里自动走验收 7、8，结果写 `reports/step3/game-check.txt`。

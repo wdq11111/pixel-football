@@ -13,7 +13,7 @@ export const rgb = (index: number): [number, number, number] => {
   const h = PALETTE[index];
   return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
 };
-/** 整数哈希（代替 Math.random，保证画面可复现）。返回 0..2^32-1。 */
+/** 整数哈希（代替随机函数，保证画面可复现）。返回 0..2^32-1。 */
 export function hash(...values: number[]): number {
   let h = 0x811c9dc5;
   for (const v of values) {

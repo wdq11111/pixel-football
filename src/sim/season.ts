@@ -1,7 +1,9 @@
 // 欧冠赛季（规格 season-v1.md）：抽签、排赛程、积分榜、后台模拟、点球大战、淘汰赛、赛季推进、存档。
 // 纯逻辑，遵守 src/sim 的确定性禁令（不碰 DOM、不用随机数和时间函数、不用三角/指数函数）。
-import { random } from './model';
+import { Simulation, hashState } from './index';
+import { clamp, random } from './model';
 import { strHash } from './roster';
+import type { State, Team, TeamSetup } from './types';
 
 // ———————————————————————— 抽签（B1、B2） ————————————————————————
 
@@ -188,4 +190,84 @@ export function standings(teams: readonly string[], games: readonly { home: stri
     for (const [k, dir] of tiebreaks) if (a[k] !== b[k]) return ((b[k] as number) - (a[k] as number)) * dir;
     return rank(a.id) - rank(b.id);
   });
+}
+
+// ———————————————————————— 点球大战（D4） ————————————————————————
+
+export interface Shootout { kicks: [boolean[], boolean[]]; first: 0 | 1 }
+export const penaltyChance = (shooting: number, goalkeeping: number) => clamp(0.76 + (shooting - goalkeeping) / 250, 0.6, 0.9);
+export const shootoutScore = (s: Shootout): [number, number] =>
+  [s.kicks[0].filter(Boolean).length, s.kicks[1].filter(Boolean).length];
+
+/** 点球大战：takers[t] = 该队罚球人射门属性（已排好顺序），keepers[t] = 该队门将扑救。 */
+export function shootout(seed: number, takers: readonly [readonly number[], readonly number[]],
+  keepers: readonly [number, number]): Shootout {
+  const rng = rngOf(mix(seed, 'pens'));
+  const first: 0 | 1 = random(rng) < 0.5 ? 0 : 1;
+  const order: [Team, Team] = [first, first === 0 ? 1 : 0];
+  const kicks: [boolean[], boolean[]] = [[], []];
+  const goals = [0, 0];
+  const kick = (t: Team) => {
+    const list = takers[t];
+    const ok = random(rng) < penaltyChance(list[kicks[t].length % list.length], keepers[t === 0 ? 1 : 0]);
+    kicks[t].push(ok);
+    if (ok) goals[t]++;
+  };
+  // 前 5 轮：一方已不可能追上就结束。
+  const decided = () => {
+    const left = (t: Team) => 5 - kicks[t].length;
+    return goals[0] > goals[1] + left(1) || goals[1] > goals[0] + left(0);
+  };
+  for (let round = 0; round < 5; round++) {
+    for (const t of order) { kick(t); if (decided()) return { kicks, first }; }
+  }
+  while (goals[0] === goals[1]) { kick(order[0]); kick(order[1]); }
+  return { kicks, first };
+}
+
+/** 从终场状态取罚球人和门将（D4）：场上未罚下的人按射门从高到低，门将最后；两队人数取少者。 */
+export function shootoutFromState(state: State): Shootout {
+  const side = (t: Team) => state.players.filter(p => p.team === t && p.onPitch && !p.sentOff);
+  const lists = ([0, 1] as const).map(t => side(t).sort((a, b) =>
+    Number(a.goalkeeper) - Number(b.goalkeeper) || b.attributes.shooting - a.attributes.shooting || a.id - b.id));
+  const n = Math.min(lists[0].length, lists[1].length);
+  const keeper = (t: Team) => {
+    const on = side(t);
+    const gk = on.find(p => p.goalkeeper) ?? [...on].sort((a, b) => b.attributes.goalkeeping - a.attributes.goalkeeping)[0];
+    return gk?.attributes.goalkeeping ?? 0;
+  };
+  return shootout(state.seed,
+    [lists[0].slice(0, n).map(p => p.attributes.shooting), lists[1].slice(0, n).map(p => p.attributes.shooting)],
+    [keeper(0), keeper(1)]);
+}
+
+// ———————————————————————— 单场结果（E1、E2） ————————————————————————
+
+/** 由终场引擎状态生成结果。ids[t] = 引擎 t 队 18 人的卡片 id；home = 哪个引擎队是主队；
+ *  pens(score) 返回 true 时（两回合总比分平、决赛打平）追加点球大战。 */
+export function resultFromState(state: State, ids: readonly [readonly string[], readonly string[]], home: Team,
+  pens?: (score: [number, number]) => boolean): Result {
+  const h = home, a: Team = home === 0 ? 1 : 0;
+  const count = (type: string, t: Team) => state.events.filter(e => e.type === type && e.team === t).length;
+  const scorers = (t: Team) => state.events.filter(e => e.type === 'goal' && e.team === t && e.player !== undefined)
+    .map(e => ids[t][e.player! % 18] ?? '');
+  const result: Result = {
+    score: [state.score[h], state.score[a]],
+    yellows: [count('yellow', h), count('yellow', a)],
+    reds: [count('red', h), count('red', a)],
+    scorers: [scorers(h), scorers(a)],
+  };
+  if (pens?.(result.score)) {
+    const s = shootoutFromState(state);
+    result.pens = { kicks: [s.kicks[h], s.kicks[a]], first: s.first === h ? 0 : 1 };
+  }
+  return result;
+}
+
+/** 后台模拟一场（E2）：0 队 = 主队，不出牌、不下指令。 */
+export function simulateGame(seed: number, setups: readonly [TeamSetup, TeamSetup],
+  ids: readonly [readonly string[], readonly string[]], pens?: (score: [number, number]) => boolean) {
+  const sim = new Simulation({ seed, teams: setups });
+  while (sim.state.phase !== 'finished') sim.step();
+  return { result: resultFromState(sim.state, ids, 0, pens), hash: hashState(sim.state) };
 }

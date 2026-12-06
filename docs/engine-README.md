@@ -104,3 +104,14 @@ console.assert(hashMatch(rerun) === hashMatch(match));
 - 逻辑（都在 `src/sim`，遵守确定性禁令）：`career.ts`（经营档结构、归属与改号、比赛用球队、存档与导出导入）、`manage.ts`（赛后更新、奖金、伤停与自动选阵、经营里的模拟）、`market.ts`（身价、窗口、买卖、AI 报价、电脑球队保底）、`packs.ts`（卡包、三选一）、`events.ts`（事件卡）、`flow.ts`（把一场比赛之后的流程串起来、开赛前阻塞项、自动推进、下一季）。引擎加了可选的开场体能 `TeamSetup.players[].energy`，`Result.detail` 记玩家球队每人的上场/体能/牌/被犯规。
 - 界面：`src/game/season-ui.ts`（主页经费、球队/转会/卡包分页、开包动画、三选一与事件卡弹窗、下一季、导出导入），`src/game/squad.ts`（卡片上的体能条、状态箭头、等级、伤停锁定），`src/game/main.ts`（赛季卡组只能用拥有的卡）。
 - 检查：`npm test`（新增 `career-*` 7 个文件）；`npm run step6 -- economy` 出经济模拟报告 `reports/step6/economy.txt`；`npm run career-check` 在离线 Chromium 里走验收 11，结果 `reports/step6/career-check.txt`，截图 `reports/step6/`。
+
+## 第 7 步：打磨
+
+规格见 `docs/specs/polish-v1.md`。
+
+- 引擎 v1.1（`src/sim/index.ts`）：有了角球（扑出/封堵/禁区受压断球出底线、射偏擦人）和界外球（边路抢断、边路受压断球、往边路长传传大），概率在 `SET_PIECE`；进球后不再瞬移，所有人跑回开球站位后开球（`GOAL_PAUSE`、`KICKOFF_WAIT`）。金标准用 `node --import tsx scripts/golden.ts` 重录（只在有意改引擎时用）。
+- 数值：`roster.ts` 的 `ENGINE_SCALES`（进攻组 1.1、防守组 0.85）；`season.ts` 的 `HOME`、`withHome`、`fixtureSetups`（后台）、`playerSetups`（玩家那场）。
+- 难度：`match.ts` 的 `DIFFICULTY_BOOST`（电脑队开场整场引擎加成）和 `MatchOptions.boost`；`coach.ts` 的 hard 逼抢/防线调整。
+- 音效：`src/game/audio.ts`（Web Audio 合成，`sfx.play(name)`、`sfx.ambient(on, intensity)`、`renderSound` 离线渲染），开关存 `pf-sound`。
+- 动效：`src/game/motion.ts`（`animate` 用 Web Animations API，`rollNumber` 数字滚动）+ `game.dev.html` 里的 CSS；`prefers-reduced-motion: reduce` 时全部关闭。
+- 检查：`npm test`（新增 `polish-engine`、`polish-balance`、`polish-difficulty`）；`npm run step7 -- balance` 出 `reports/step7/balance.txt`；`npm run polish-check`（离线 Chromium，音效 + 动效）结果 `reports/step7/polish-check.txt`。

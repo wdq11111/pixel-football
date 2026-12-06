@@ -4,6 +4,7 @@ export default defineConfig({
   build: {
     target: 'safari16',
     modulePreload: false,
+    assetsInlineLimit: 100_000_000, // 卡牌像素图全部内联，保持单文件
     rollupOptions: { input: 'viewer.dev.html', output: { inlineDynamicImports: true } },
   },
   plugins: [{

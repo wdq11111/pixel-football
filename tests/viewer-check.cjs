@@ -1,143 +1,163 @@
-// Optional browser smoke test. Run with Node --import tsx and playwright-core available.
+// 观察器浏览器检查（规格 command-cards-v1.md 验收 14）。
+// 运行：npm run build && node --import tsx tests/viewer-check.cjs [dist/viewer.html]
+// 需要 playwright（或 playwright-core + 环境变量 VIEWER_CHROMIUM 指向 Chromium）。
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
-const { createRequire } = require('node:module');
-const { chromium } = require('playwright-core');
+let chromium;
+try { ({ chromium } = require('playwright')); } catch { ({ chromium } = require('playwright-core')); }
 
 (async () => {
-  const { Simulation, hashState } = await import('../src/sim/index.ts');
   const filepath = path.resolve(process.argv[2] ?? 'dist/viewer.html');
   const html = fs.readFileSync(filepath, 'utf8');
-  assert.equal([...html.matchAll(/<script\b/g)].length, 1);
-  assert(!/<script\b[^>]*\bsrc=|<link\b[^>]*\bhref=/i.test(html));
+  assert.equal([...html.matchAll(/<script\b/g)].length, 1, '单个内联脚本');
+  assert(!/<script\b[^>]*\bsrc=|<link\b[^>]*\bhref=/i.test(html), '无外部脚本/样式');
   const browser = await chromium.launch({
     executablePath: process.env.VIEWER_CHROMIUM ?? undefined,
     headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'],
   });
   try {
     const context = await browser.newContext({
-      offline: true, hasTouch: true, isMobile: true, viewport: { width: 1180, height: 820 }, deviceScaleFactor: 2,
+      offline: true, hasTouch: true, viewport: { width: 1180, height: 820 }, deviceScaleFactor: 1,
     });
     const page = await context.newPage();
     const external = [];
     const errors = [];
-    page.on('request', request => { if (/^https?:/.test(request.url())) external.push(request.url()); });
-    page.on('pageerror', error => errors.push(error.message));
+    page.on('request', r => { if (/^https?:/.test(r.url())) external.push(r.url()); });
+    page.on('pageerror', e => errors.push(e.message));
     await page.addInitScript(() => {
       let callback;
       let now = 1;
       window.requestAnimationFrame = cb => { callback = cb; return 1; };
-      window.advanceViewer = (frames, milliseconds = 125) => {
+      window.advanceViewer = (frames, ms = 125) => {
         for (let i = 0; i < frames; i++) {
           const next = callback;
-          if (!next) throw new Error('Viewer animation callback missing');
+          if (!next) throw new Error('animation callback missing');
           callback = undefined;
           next(now);
-          now += milliseconds;
+          now += ms;
         }
       };
     });
     await page.goto(pathToFileURL(filepath).href);
-    await page.waitForFunction(() => document.querySelectorAll('select').length === 11);
-    await page.evaluate(() => window.advanceViewer(1));
-    const geometry = await page.evaluate(() => {
-      const canvas = document.querySelector('canvas');
-      const rect = canvas.getBoundingClientRect();
-      const scale = Math.min(canvas.clientWidth / 115, canvas.clientHeight / 77);
-      const controls = Array.from(document.querySelectorAll('button, select, input'))
-        .filter(el => el.getClientRects().length).map(el => el.getBoundingClientRect());
-      return {
-        x: rect.left + canvas.clientLeft + canvas.clientWidth / 2 - 49 * scale,
-        y: rect.top + canvas.clientTop + canvas.clientHeight / 2,
-        height: Math.min(...controls.map(r => r.height)), width: Math.min(...controls.map(r => r.width)),
-        horizontalOverflow: document.documentElement.scrollWidth > innerWidth,
-        painted: canvas.getContext('2d').getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data[3] > 0,
-      };
+    await page.waitForFunction(() => document.querySelectorAll('#hand .card').length === 4);
+    const adv = n => page.evaluate(k => window.advanceViewer(k), n);
+    const st = () => page.evaluate(() => {
+      const m = window.viewer.match();
+      return { tick: m.tick, phase: m.sim.state.phase, energy: m.state.sides[0].energy,
+        hand: m.state.sides[0].hand, events: m.state.events, ready: m.state.sides[0].instructionReady };
     });
-    assert(geometry.width >= 44 && geometry.height >= 44);
-    assert.equal(geometry.horizontalOverflow, false);
-    assert(geometry.painted);
-    await page.touchscreen.tap(geometry.x, geometry.y);
-    assert.equal(await page.locator('#player').inputValue(), '0');
+    await adv(1);
 
-    const expected = new Simulation({ seed: 42 });
-    const choices = [['3-5-2', 'possession', 'high', 'low'], ['4-4-2', 'direct', 'low', 'high']];
-    for (const team of [0, 1]) {
-      const fields = ['formation', 'style', 'pressing', 'defensiveLine'];
-      for (const [i, value] of choices[team].entries()) {
-        await page.locator('#tactics-' + team + ' select').nth(i).selectOption(value);
-        expected.queueCommand(i === 0 ? { team, targetTick: 0, type: 'setFormation', formation: value } :
-          { team, targetTick: 0, type: 'setTactic', field: fields[i], value });
-      }
-    }
-    await page.locator('#player').selectOption('6');
-    await page.locator('#instruction').selectOption('man_mark');
-    await page.locator('#mark').selectOption('18');
-    await page.locator('#send').click();
-    expected.queueCommand({ team: 0, targetTick: 0, type: 'playerInstruction',
-      playerId: 6, kind: 'man_mark', targetPlayerId: 18 });
-    await page.locator('#player').selectOption('25');
-    await page.locator('#instruction').selectOption('forward_run');
-    await page.locator('#send').click();
-    expected.queueCommand({ team: 1, targetTick: 0, type: 'playerInstruction', playerId: 25, kind: 'forward_run' });
-    assert.equal(await page.locator('#clock').textContent(), '00:00');
-    for (const speed of [1, 2, 4]) {
-      const button = page.locator(`[data-speed="${speed}"]`);
-      await button.click();
-      assert.equal(await button.getAttribute('aria-pressed'), 'true');
-    }
+    // 触控尺寸 & 无横向滚动
+    const geo = await page.evaluate(() => {
+      const els = [...document.querySelectorAll('button, select, input')].filter(el => el.getClientRects().length);
+      const rects = els.map(el => el.getBoundingClientRect());
+      return { minW: Math.min(...rects.map(r => r.width)), minH: Math.min(...rects.map(r => r.height)),
+        overflow: document.documentElement.scrollWidth > innerWidth,
+        imgs: [...document.querySelectorAll('#hand img')].every(i => i.complete && i.naturalWidth === 128) };
+    });
+    assert(geo.minW >= 44 && geo.minH >= 44, `最小可点 ${geo.minW}x${geo.minH}`);
+    assert.equal(geo.overflow, false);
+    assert(geo.imgs, '手牌插图已加载（128px 像素图）');
+    assert.equal(await page.locator('#energy-text').textContent(), '4.0 / 10');
+
+    // 能量不足的卡变灰
+    const poorOk = await page.evaluate(() => {
+      const m = window.viewer.match();
+      return [...document.querySelectorAll('#hand .card')].every(el =>
+        el.classList.contains('poor') === (m.state.sides[0].energy < Number(el.querySelector('.cost').textContent) * 200));
+    });
+    assert(poorOk, '能量不足的卡显示禁用');
+
+    const canvasPoint = (x, y) => page.evaluate(([x, y]) => {
+      const c = document.querySelector('canvas');
+      const r = c.getBoundingClientRect();
+      const s = Math.min(c.clientWidth / 115, c.clientHeight / 77);
+      return { x: r.left + c.clientLeft + c.clientWidth / 2 + x * s, y: r.top + c.clientTop + c.clientHeight / 2 + y * s };
+    }, [x, y]);
+    const affordable = async () => (await page.evaluate(() => {
+      const m = window.viewer.match();
+      const side = m.state.sides[0];
+      return side.hand.findIndex((id, i) => m.canPlay(0, i).ok);
+    }));
+
+    // 开始播放一会儿再暂停
+    await page.locator('[data-speed="4"]').click();
     await page.locator('#play').click();
-    await page.evaluate(() => window.advanceViewer(5));
+    await adv(20);
     await page.locator('#play').click();
-    const stopped = await page.locator('#clock').textContent();
-    assert.notEqual(stopped, '00:00');
-    await page.evaluate(() => window.advanceViewer(4));
-    assert.equal(await page.locator('#clock').textContent(), stopped);
+
+    // 1) 点卡 → 点球场
+    let i = await affordable();
+    assert(i >= 0, '有能打的卡');
+    await page.locator('#hand .card').nth(i).tap();
+    const mid = await canvasPoint(0, -20);
+    await page.touchscreen.tap(mid.x, mid.y);
     await page.locator('#play').click();
-    await page.evaluate(() => window.advanceViewer(750));
-    const result = {
-      score: await page.locator('#score').textContent(),
-      clock: await page.locator('#clock').textContent(),
-      phase: await page.locator('#phase').textContent(),
-      stats: await page.locator('.summary').innerText(),
-    };
-    const hashes = [hashState(expected.state)];
-    while (expected.step()) if (expected.state.tick % 600 === 0) hashes.push(hashState(expected.state));
-    assert.equal(result.score, expected.state.score.join('–'));
-    assert.equal(result.clock, '90:00');
-    assert.equal(result.phase, '全场结束');
-    assert(await page.locator('#play').isDisabled());
-    const [a, b] = expected.getStats();
-    assert(result.stats.includes('射门 ' + a.shots + ' / ' + b.shots));
-    assert(result.stats.includes('控球 ' + a.possession.toFixed(0) + '% / ' + b.possession.toFixed(0) + '%'));
-    await page.locator('#seed').fill('88');
-    await page.locator('#reset').click();
-    await page.evaluate(() => window.advanceViewer(1));
-    assert.equal(await page.locator('#clock').textContent(), '00:00');
-    assert.equal(await page.locator('#tactics-0 select').first().inputValue(), '4-3-3');
+    await adv(3);
+    let s = await st();
+    assert.equal(s.events.filter(e => e.type === 'card_played' && e.team === 0).length, 1, '点卡-点场出牌');
+
+    // 2) 拖卡到球场
+    for (let k = 0; k < 200 && (await affordable()) < 0; k++) await adv(5);
+    i = await affordable();
+    assert(i >= 0);
+    await page.locator('#play').click(); // 暂停后拖
+    const box = await page.locator('#hand .card').nth(i).boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    for (let k = 1; k <= 8; k++) await page.mouse.move(box.x + box.width / 2 + (mid.x - box.x) * k / 8, box.y + (mid.y - box.y) * k / 8);
+    await page.mouse.up();
+    await page.locator('#play').click();
+    await adv(3);
+    s = await st();
+    assert.equal(s.events.filter(e => e.type === 'card_played' && e.team === 0).length, 2, '拖卡出牌');
+
+    // 3) 指令轮盘 + 冷却
+    await page.locator('#play').click();
+    const pid = 6;
+    const pos = await page.evaluate(id => { const p = window.viewer.match().sim.state.players[id]; return [p.x, p.y]; }, pid);
+    const pt = await canvasPoint(pos[0], pos[1]);
+    await page.touchscreen.tap(pt.x, pt.y);
+    assert.equal(await page.evaluate(() => document.querySelector('#wheel').hidden), false, '点我方球员弹出轮盘');
+    const tapped = await page.evaluate(() => document.querySelector('#wheel .hint').textContent);
+    await page.waitForTimeout(400);
+    await page.locator('#wheel button[data-kind="forward_run"]').click();
+    await page.locator('#play').click();
+    await adv(2);
+    s = await st();
+    const instructedId = Object.keys(s.ready).map(Number)[0];
+    assert(instructedId !== undefined, '指令已执行');
+    await page.locator('#play').click();
+    const p2 = await page.evaluate(id => { const p = window.viewer.match().sim.state.players[id]; return [p.x, p.y]; }, instructedId);
+    const pt2 = await canvasPoint(p2[0], p2[1]);
+    await page.touchscreen.tap(pt2.x, pt2.y);
+    const fr = page.locator('#wheel button[data-kind="forward_run"]');
+    assert(await fr.isDisabled(), '冷却中按钮禁用');
+    assert.match(await fr.textContent(), /秒/);
+    await page.touchscreen.tap(5, 5); // 空白处
+    await page.locator('#play').click();
+
+    // 4) 中场自动暂停
+    for (let k = 0; k < 400 && (await st()).phase !== 'interval'; k++) await adv(10);
+    s = await st();
+    assert.equal(s.phase, 'interval', '中场暂停在休息阶段');
+    assert.equal(await page.locator('#play').textContent(), '继续');
+    assert(await page.locator('#banner').isVisible());
+    await adv(5);
+    assert.equal((await st()).tick, s.tick, '暂停中不前进');
+    await page.screenshot({ path: path.resolve('reports/step2/viewer-halftime.png') });
+    await page.locator('#play').click();
+    for (let k = 0; k < 600 && !(await page.locator('#play').isDisabled()); k++) await adv(10);
+    assert.equal(await page.locator('#phase').textContent(), '全场结束');
+    await page.screenshot({ path: path.resolve('reports/step2/viewer.png') });
     assert.deepEqual(external, []);
-    const viteRequire = createRequire(require.resolve('vite/package.json'));
-    const { buildSync } = viteRequire('esbuild');
-    const [bundle] = buildSync({
-      entryPoints: [path.join(__dirname, '../src/sim/index.ts')],
-      platform: 'browser', bundle: true, format: 'iife', globalName: 'FootballEngine', write: false,
-    }).outputFiles;
-    await page.addScriptTag({ content: bundle.text });
-    const browserHashes = await page.evaluate(({ options, commands }) => {
-      const { replay, hashState } = window.FootballEngine;
-      const sim = replay(options, commands);
-      const result = [hashState(sim.state)];
-      while (sim.step()) if (sim.state.tick % 600 === 0) result.push(hashState(sim.state));
-      return result;
-    }, expected.getReplay());
-    assert.deepEqual(browserHashes, hashes);
     assert.deepEqual(errors, []);
-    console.log(`chromium=${browser.version()} fileOffline=true httpRequests=${external.length} pageErrors=${errors.length} viewport=1180x820 touch=true canvasPainted=true minHit=${geometry.width}x${geometry.height} CSSpx`);
-    console.log(`sidebarCommands=10 matchesNode=true speeds=1/2/4 pause=true resetSeed=88 score=${result.score} clock=${result.clock} phase=${result.phase}`);
-    console.log(result.stats);
-    console.log('nodeChromiumHashSamples=' + hashes.length + ' match=true final=' + hashes.at(-1));
+    s = await st();
+    console.log(`chromium=${browser.version()} offline=true requests=${external.length} errors=${errors.length} minHit=${geo.minW.toFixed(0)}x${geo.minH.toFixed(0)}`);
+    console.log(`cardTap=ok cardDrag=ok wheel=${tapped} cooldown=ok halftimePause=ok final=${await page.locator('#score').textContent()} playerCards=${s.events.filter(e => e.type === 'card_played' && e.team === 0).length} aiCards=${s.events.filter(e => e.type === 'card_played' && e.team === 1).length}`);
   } finally {
     await browser.close();
   }

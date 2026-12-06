@@ -3,50 +3,87 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>比赛观察器</title>
+<title>比赛观察器 · 实时指挥</title>
 <style>
   :root { color-scheme: dark; font-family: system-ui, -apple-system, sans-serif; background: #11201f; color: #e6f1ea; }
   * { box-sizing: border-box; }
-  body { margin: 0; }
+  body { margin: 0; -webkit-user-select: none; user-select: none; }
   [hidden] { display: none !important; }
   button, select, input { font: inherit; color: inherit; background: #233a35; border: 1px solid #53736a; border-radius: 6px; min-height: 44px; min-width: 44px; padding: 0 10px; }
-  button { cursor: pointer; }
+  button { cursor: pointer; touch-action: manipulation; }
   button[aria-pressed="true"] { background: #aee3ba; color: #10241a; border-color: #aee3ba; }
-  button:disabled { cursor: default; opacity: .55; }
+  button:disabled, select:disabled { cursor: default; opacity: .5; }
   :focus-visible { outline: 2px solid #eac571; outline-offset: 2px; }
-  header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 12px max(16px, env(safe-area-inset-left)); border-bottom: 1px solid #36514a; }
+  header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: max(10px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) 10px max(14px, env(safe-area-inset-left)); border-bottom: 1px solid #36514a; }
   h1, h2, p { margin: 0; }
   h1 { font-size: 17px; }
-  h2 { font-size: 15px; }
-  .scoreboard { display: flex; align-items: baseline; flex-wrap: wrap; gap: 11px; font-variant-numeric: tabular-nums; }
+  h2 { font-size: 15px; margin-bottom: 4px; }
+  .scoreboard { display: flex; align-items: baseline; flex-wrap: wrap; gap: 10px; font-variant-numeric: tabular-nums; }
   #score { font-weight: 800; font-size: 24px; }
   #clock { font-size: 20px; }
   #phase { color: #a9c7b7; font-size: 13px; }
   .transport { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
   #speed { display: flex; gap: 4px; }
-  #seed { width: 118px; }
-  main { display: grid; grid-template-columns: minmax(0, 1fr) 286px; gap: 16px; max-width: 1600px; margin: auto; padding: 16px max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
-  .field { align-self: start; min-width: 0; }
-  canvas { background: #173b2b; display: block; width: 100%; aspect-ratio: 115 / 77; touch-action: manipulation; border: 1px solid #567d68; border-radius: 8px; }
-  .summary { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 9px 0; font-size: 13px; }
-  #last-event { color: #c6ddcb; min-height: 1.5em; font-size: 13px; }
-  aside { display: flex; flex-direction: column; gap: 12px; }
-  section { padding: 11px; border: 1px solid #3a564e; border-radius: 8px; background: #172b27; }
+  #seed { width: 112px; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 14px; max-width: 1600px; margin: auto; padding: 12px max(14px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); }
+  .field { align-self: start; min-width: 0; position: relative; }
+  .pitch-wrap { position: relative; }
+  canvas { background: #173b2b; display: block; margin: 0 auto; width: min(100%, calc((100vh - 330px) * 115 / 77)); width: min(100%, calc((100dvh - 330px) * 115 / 77)); min-width: min(100%, 420px); aspect-ratio: 115 / 77; touch-action: none; border: 1px solid #567d68; border-radius: 8px; }
+  .summary { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 6px 0; font-size: 13px; }
+  #last-event { color: #c6ddcb; min-height: 1.4em; font-size: 13px; }
+  #banner { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); background: rgba(10,28,22,.9); border: 1px solid #eac571; color: #ffe9b0; padding: 8px 14px; border-radius: 8px; font-size: 14px; pointer-events: none; }
+  #slow { position: absolute; right: 10px; top: 10px; background: #eac571; color: #2a1d00; padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: 700; pointer-events: none; }
+  /* 卡栏 */
+  .cardbar { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; margin-top: 6px; padding: 8px; border: 1px solid #3a564e; border-radius: 8px; background: #172b27; }
+  .energy { display: flex; flex-direction: column; gap: 4px; min-width: 120px; }
+  #energy-cells { display: grid; grid-template-columns: repeat(10, 11px); gap: 2px; }
+  .cell { height: 26px; border-radius: 2px; background: #233a35; position: relative; overflow: hidden; }
+  .cell i { position: absolute; left: 0; bottom: 0; right: 0; background: #b78cff; }
+  #energy-text { font-size: 13px; font-variant-numeric: tabular-nums; color: #d8c6ff; }
+  #hand { display: flex; gap: 8px; justify-content: center; }
+  .card { position: relative; width: 92px; height: 138px; padding: 0; border: 0; border-radius: 6px; background: #0e1b2b url() center / 100% 100% no-repeat; image-rendering: pixelated; touch-action: none; }
+  .card img { position: absolute; left: 11px; top: 12px; width: 70px; height: 70px; image-rendering: pixelated; pointer-events: none; }
+  .card .name { position: absolute; left: 8px; right: 8px; top: 102px; height: 15px; font-size: 12px; font-weight: 800; color: #2a1d00; text-align: center; line-height: 15px; white-space: nowrap; pointer-events: none; }
+  .card .cost { position: absolute; left: -4px; top: -4px; width: 26px; height: 26px; border-radius: 50%; background: #b78cff; color: #1a0b33; font-weight: 800; font-size: 15px; line-height: 26px; text-align: center; pointer-events: none; }
+  .card .kind { position: absolute; left: 10px; right: 10px; top: 83px; font-size: 10px; color: #bcd6c8; text-align: center; white-space: nowrap; pointer-events: none; }
+  .card.poor { filter: grayscale(.9) brightness(.7); }
+  .card.selected { outline: 3px solid #ffe391; outline-offset: 2px; }
+  .next { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 12px; color: #a9c7b7; }
+  .next .card { width: 62px; height: 93px; }
+  .next .card img { left: 8px; top: 9px; width: 46px; height: 46px; }
+  .next .card .name { left: 6px; right: 6px; top: 68px; height: 11px; line-height: 11px; font-size: 9px; }
+  .next .card .kind { display: none; }
+  #active { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; font-size: 12px; min-height: 22px; }
+  .chip { padding: 2px 8px; border-radius: 10px; background: #2b4a3f; border: 1px solid #4f7a69; }
+  .chip.foe { background: #4a2b2b; border-color: #7a4f4f; }
+  #ghost { position: fixed; pointer-events: none; z-index: 20; opacity: .85; transform: translate(-50%, -60%) scale(.8); }
+  /* 指令轮盘 */
+  #wheel { position: absolute; z-index: 10; width: 0; height: 0; }
+  #wheel button { position: absolute; transform: translate(-50%, -50%); min-width: 88px; font-size: 13px; padding: 0 6px; background: #1d3a33ee; }
+  #wheel .hint { position: absolute; transform: translate(-50%, -50%); font-size: 12px; white-space: nowrap; background: #0b1714dd; padding: 2px 6px; border-radius: 4px; }
+  aside { display: flex; flex-direction: column; gap: 10px; }
+  section { padding: 10px; border: 1px solid #3a564e; border-radius: 8px; background: #172b27; }
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
-  .two label, .player label { display: flex; flex-direction: column; font-size: 13px; gap: 4px; margin-top: 6px; }
+  .two label, .stack label { display: flex; flex-direction: column; font-size: 13px; gap: 3px; margin-top: 4px; }
+  .cool { color: #eac571; font-size: 11px; }
   select { width: 100%; }
-  .team-dot::before { content: ''; display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 7px; background: var(--team); }
-  .blue { --team: #4c9df5; } .red { --team: #ed756d; }
-  .player button { margin-top: 8px; width: 100%; }
-  #message { font-size: 12px; color: #eac571; margin-top: 7px; min-height: 1.4em; }
-  @media (max-width: 780px) { main { grid-template-columns: minmax(0, 1fr); } aside { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); } }
+  .stack button { margin-top: 8px; width: 100%; }
+  #message { font-size: 12px; color: #eac571; margin-top: 6px; min-height: 1.4em; }
+  #log { font-size: 12px; color: #c6ddcb; max-height: 160px; overflow: auto; display: flex; flex-direction: column; gap: 2px; }
+  dialog { background: #142622; color: inherit; border: 1px solid #567d68; border-radius: 10px; max-width: min(860px, 96vw); }
+  dialog::backdrop { background: rgba(0,0,0,.6); }
+  #deck-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; margin: 10px 0; }
+  #deck-grid .card { width: 92px; }
+  #deck-grid .card[aria-pressed="true"] { outline: 3px solid #aee3ba; outline-offset: 2px; }
+  .dialog-actions { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  @media (max-width: 900px) { main { grid-template-columns: minmax(0, 1fr); } aside { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); } .cardbar { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
 <header>
-  <h1>比赛观察器</h1>
+  <h1>实时指挥</h1>
   <div class="scoreboard" aria-label="比分和时钟">
-    <span class="team-dot blue">蓝队</span><strong id="score">0–0</strong><span class="team-dot red">红队</span>
+    <span>我方（蓝）</span><strong id="score">0–0</strong><span>电脑（红）</span>
     <time id="clock">00:00</time><span id="phase">上半场</span>
   </div>
   <div class="transport">
@@ -54,32 +91,52 @@
     <div id="speed" role="group" aria-label="播放速度">
       <button data-speed="1" aria-pressed="true">1×</button><button data-speed="2" aria-pressed="false">2×</button><button data-speed="4" aria-pressed="false">4×</button>
     </div>
+    <label for="difficulty">对手</label>
+    <select id="difficulty" style="width:auto"><option value="easy">简单</option><option value="normal" selected>普通</option><option value="hard">困难</option></select>
     <label for="seed">种子</label><input id="seed" type="number" min="0" max="4294967295" step="1" inputmode="numeric" value="42">
+    <button id="deck-edit">卡组</button>
     <button id="reset">重新开始</button>
   </div>
 </header>
 <main>
   <div class="field">
-    <canvas id="pitch" aria-label="足球场。可点击球员，或从指令区的名单选择。"></canvas>
-    <div class="summary"><span id="possession"></span><span id="shots"></span></div>
+    <div class="pitch-wrap">
+      <canvas id="pitch" aria-label="足球场。点我方球员下指令；把卡拖到球场上出牌。"></canvas>
+      <div id="wheel" hidden></div>
+      <p id="banner" hidden></p>
+      <span id="slow" hidden>慢放</span>
+    </div>
+    <div class="summary"><span id="possession"></span><span id="shots"></span><span id="foe-energy"></span></div>
     <p id="last-event"></p>
+    <div class="cardbar">
+      <div class="energy"><span>能量</span><div id="energy-cells"></div><span id="energy-text">4.0 / 10</span></div>
+      <div><div id="hand" aria-label="手牌"></div><div id="active" aria-label="生效中的卡"></div></div>
+      <div class="next"><span>下一张</span><div id="next"></div></div>
+    </div>
   </div>
   <aside>
-    <section><h2 class="team-dot blue">蓝队战术</h2><div class="two" id="tactics-0"></div></section>
-    <section><h2 class="team-dot red">红队战术</h2><div class="two" id="tactics-1"></div></section>
-    <section class="player">
+    <section><h2>我方战术</h2><div class="two" id="tactics"></div></section>
+    <section class="stack">
+      <h2>换人 <span id="sub-count">0/5</span></h2>
+      <label>换下<select id="sub-out"></select></label>
+      <label>换上<select id="sub-in"></select></label>
+      <button id="sub-send">换人</button>
+    </section>
+    <section class="stack">
       <h2>球员指令</h2>
-      <label>球员<select id="player"></select></label>
-      <label>动作<select id="instruction">
-        <option value="forward_run">前插</option><option value="drop_deep">回撤</option>
-        <option value="man_mark">盯人</option><option value="hold_position">保持位置</option><option value="">取消指令</option>
-      </select></label>
-      <label id="mark-label" hidden>盯防目标<select id="mark"></select></label>
-      <button id="send" disabled>下达指令</button>
+      <p style="font-size:13px;color:#a9c7b7">点球场上的蓝色球员弹出指令轮盘。每人 20 秒冷却，同时最多 3 人。</p>
+      <p id="instructed" style="font-size:13px;margin-top:4px"></p>
       <p id="message" role="status"></p>
     </section>
+    <section><h2>事件</h2><div id="log"></div></section>
   </aside>
 </main>
+<dialog id="deck-dialog">
+  <h2>选择卡组（8 张，下一场生效）</h2>
+  <div id="deck-grid"></div>
+  <div class="dialog-actions"><span id="deck-count">8/8</span><span><button id="deck-default">默认</button> <button id="deck-apply">确定并重新开始</button> <button id="deck-close">取消</button></span></div>
+</dialog>
+<img id="ghost" hidden alt="">
 <script type="module" src="/src/viewer/main.ts"></script>
 </body>
 </html>

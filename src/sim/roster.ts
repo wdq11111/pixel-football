@@ -203,6 +203,11 @@ export function validateLineup(squad: readonly PlayerCard[], lineup: Lineup): Li
 }
 
 const wide: ReadonlySet<Style> = new Set(['fullback', 'winger', 'attacker']);
+/** 自动选阵的「本职位置」小加分（只用于排人，不进总评）：同样合适时让后腰踢后腰、射手踢中锋。 */
+const natural: Partial<Record<Style, Partial<Record<Role, number>>>> = {
+  anchor: { DM: 2, MF: 1 }, box: { MF: 2, DM: 1 }, playmaker: { MF: 2, DM: 1, AM: 1 }, attacker: { AM: 2, MF: 1 },
+  poacher: { FW: 2 }, target: { FW: 2 }, false9: { FW: 2, AM: 1 }, winger: { AM: 2, FW: 1 },
+};
 const byQuality = (a: PlayerCard, b: PlayerCard) => b.overall - a.overall || a.number - b.number;
 
 /** 自动选阵（C3）：门将选扑救最高；其余按位置总评贪心；同排边路类型排两边；替补 = 次好门将 + 6 人。 */
@@ -216,7 +221,7 @@ export function autoLineup(squad: readonly PlayerCard[], formation: Formation, e
   starters[0] = keepers[0];
   const pairs: [number, number, PlayerCard][] = [];
   for (let s = 1; s < 11; s++) {
-    for (const c of pool) if (c.pos !== 'GK' && fitOf(roles[s], c.pos) !== 'no') pairs.push([slotOverall(c, roles[s]), s, c]);
+    for (const c of pool) if (c.pos !== 'GK' && fitOf(roles[s], c.pos) !== 'no') pairs.push([slotOverall(c, roles[s]) + (natural[c.style]?.[roles[s]] ?? 0), s, c]);
   }
   pairs.sort((a, b) => b[0] - a[0] || a[1] - b[1] || a[2].number - b[2].number);
   const used = new Set<string>([keepers[0].id]);

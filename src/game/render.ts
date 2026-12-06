@@ -10,7 +10,7 @@ import { ANCHOR_X, ANCHOR_Y, DIGITS, SPRITE_H, SPRITE_W, actionSpecs, actions, b
 import type { Action, Sheet } from '../render/sprites';
 import type { Pose } from '../render/anim';
 
-export interface DrawPlayer { id: number; team: 0 | 1; number: number; goalkeeper: boolean; x: number; y: number; pose: Pose }
+export interface DrawPlayer { id: number; team: 0 | 1; number: number; goalkeeper: boolean; label?: string; x: number; y: number; pose: Pose }
 export interface DrawBall { x: number; y: number; z: number; roll: number }
 export interface DrawState {
   players: DrawPlayer[]; ball: DrawBall;
@@ -87,6 +87,8 @@ export class Renderer {
   private readonly bctx: CanvasRenderingContext2D;
   private readonly sheet = buildSheet();
   private readonly atlases = new Map<string, ReturnType<typeof buildAtlas>>();
+  /** 上一帧画出的名牌（测试用）。 */
+  lastLabels: { id: number; text: string }[] = [];
   private readonly digits = new Map<string, HTMLCanvasElement[]>();
   private readonly shadow: HTMLCanvasElement;
   private readonly ring: HTMLCanvasElement;
@@ -236,13 +238,16 @@ export class Renderer {
     target.textBaseline = 'bottom';
     target.lineWidth = 3;
     target.strokeStyle = '#040612';
+    this.lastLabels = [];
     for (const id of state.labels) {
       const p = byId.get(id);
       if (!p) continue;
+      const text = p.label || String(p.number);
+      this.lastLabels.push({ id, text });
       const s = camera.toScreen(p.x, p.y, 2.2);
       target.fillStyle = p.team === 0 ? '#D0D7C8' : '#FCEAA6';
-      target.strokeText(String(p.number), s.x, s.y);
-      target.fillText(String(p.number), s.x, s.y);
+      target.strokeText(text, s.x, s.y);
+      target.fillText(text, s.x, s.y);
     }
     target.restore();
   }

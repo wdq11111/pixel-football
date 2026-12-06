@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
-// 等距像素比赛页（规格 iso-pixel-v1.md G、H 节）。所有操作走 match.submit；我方 = 蓝队（team 0），对手 = 教练 AI（team 1）。
+// 等距像素比赛页（规格 iso-pixel-v1.md G、H 节；squad-v1.md F 节）。所有操作走 match.submit；
+// 我方 = 玩家执教的球队（team 0，穿主场），对手 = 教练 AI（team 1）。
 import { DT, formations } from '../sim/index';
 import type { Formation, Instruction, Tactics } from '../sim/index';
 import { cardById, cards, presetDecks, validateDeck } from '../sim/cards';
@@ -11,6 +12,12 @@ import { Animator } from '../render/anim';
 import { Camera, fitZoom } from '../render/camera';
 import type { View } from '../render/camera';
 import { Renderer } from './render';
+import { initSetup } from './squad';
+import { clubs, defaultLineup } from '../data/index';
+import type { Club } from '../data/index';
+import { posName, teamSetup } from '../sim/roster';
+import type { Lineup, PlayerCard } from '../sim/roster';
+import { kits, resolveKits, setMatchKits } from '../render/kits';
 import type { DrawState } from './render';
 import frameUrl from '../../assets/pixel/03-卡牌边框/15-战术卡边框.png';
 
@@ -30,7 +37,6 @@ const banner = byId('banner');
 const ghost = byId<HTMLImageElement>('ghost');
 const drawer = byId('drawer');
 const overlay = byId('overlay');
-const names = ['我方', '电脑'];
 const eventNames: Record<string, string> = {
   goal: '进球', yellow: '黄牌', red: '红牌', substitution: '换人', half_time: '半场结束', full_time: '全场结束',
 };
@@ -44,6 +50,9 @@ const GOAL_FREEZE = 2500, SLOW_MS = 2000, LABEL_ZOOM = 2.2;
 
 const renderer = new Renderer();
 let deck: CardId[] = loadDeck();
+const setup = initSetup(() => { restart(); begin(); });
+/** 本场两队：球队、阵容、引擎球员 id → 球员卡。 */
+let sides: { club: Club; lineup: Lineup; cards: PlayerCard[] }[] = [];
 let match = newMatch();
 let animator = new Animator(match.sim.state);
 let camera = new Camera(measureView());
@@ -65,11 +74,38 @@ function loadDeck(): CardId[] {
 function newMatch() {
   const level = difficulty.value as CoachLevel;
   const value = Number(seed.value);
+  const home = setup.state.club ?? clubs.find(c => c.id === 'arsenal')!;
+  const away = setup.state.opponent.id === home.id ? clubs.find(c => c.id !== home.id)! : setup.state.opponent;
+  const lineups = [setup.state.lineup ?? defaultLineup(home), defaultLineup(away)];
+  sides = [home, away].map((club, i) => {
+    const byCard = new Map(club.squad.map(c => [c.id, c]));
+    return { club, lineup: lineups[i], cards: [...lineups[i].starters, ...lineups[i].bench].map(id => byCard.get(id)!) };
+  });
+  setMatchKits(resolveKits(home.id, away.id));
+  syncTeams();
   return new Match({
     seed: Number.isInteger(value) && value >= 0 && value <= 0xffffffff ? value : 42,
+    teams: [teamSetup(home.squad, lineups[0]), teamSetup(away.squad, lineups[1])],
     decks: [deck, [...presetDecks[level as 'easy' | 'normal' | 'hard']]], coaches: [null, level],
   });
 }
+const names = (team: 0 | 1) => sides[team]?.club.short ?? (team ? '电脑' : '我方');
+/** 引擎球员 id → 球员卡。 */
+const cardOf = (id: number) => sides[id < 18 ? 0 : 1]?.cards[id % 18];
+const shortName = (id: number) => {
+  const name = cardOf(id)?.short ?? '';
+  return name.length > 10 ? name.slice(0, 9) + '…' : name;
+};
+const who = (id: number) => `${match.sim.state.players[id].number} 号 ${shortName(id)}`;
+function syncTeams() {
+  const k = setMatchKitsCurrent();
+  const teams = document.querySelectorAll<HTMLElement>('#hud .team');
+  sides.forEach((side, i) => {
+    teams[i].querySelector('span')!.textContent = side.club.short;
+    teams[i].querySelector('i')!.style.background = kits[i ? k.away : k.home].shirt[1];
+  });
+}
+function setMatchKitsCurrent() { return resolveKits(sides[0].club.id, sides[1].club.id); }
 function snapshot() {
   const s = match.sim.state;
   return { players: s.players.map(p => ({ x: p.x, y: p.y })), ball: { x: s.ball.x, y: s.ball.y, z: s.ball.z } };
@@ -147,9 +183,9 @@ function syncRoster() {
   rosterSignature = signature;
   const out = byId<HTMLSelectElement>('sub-out');
   const into = byId<HTMLSelectElement>('sub-in');
-  out.replaceChildren(...players.filter(p => p.onPitch).map(p => new Option(`${p.number} 号 ${p.role}`, String(p.id))));
+  out.replaceChildren(...players.filter(p => p.onPitch).map(p => new Option(`${who(p.id)} · ${p.role}`, String(p.id))));
   into.replaceChildren(...players.filter(p => !p.onPitch && !p.used && !p.sentOff)
-    .map(p => new Option(`${p.number} 号${p.goalkeeper ? ' 门将' : ''}`, String(p.id))));
+    .map(p => new Option(`${who(p.id)} · ${cardOf(p.id) ? posName[cardOf(p.id)!.pos] : ''}`, String(p.id))));
   byId('sub-count').textContent = `${match.state.sides[0].subsUsed}/${SUB_LIMIT}`;
 }
 byId('sub-send').onclick = () => {
@@ -343,7 +379,7 @@ function syncWheel() {
     b.disabled = left > 0 || full || match.finished;
     b.textContent = left > 0 ? `${b.dataset.label} ${Math.ceil(left * DT)}秒` : b.dataset.label!;
   }
-  wheel.querySelector<HTMLElement>('.hint')!.textContent = `${p.number} 号` +
+  wheel.querySelector<HTMLElement>('.hint')!.textContent = who(p.id) +
     (p.instruction ? ' · 当前指令中' : '') + (full ? ' · 名额已满' : '');
   const d = displayPlayers().find(q => q.id === p.id) ?? p;
   const s = camera.toScreen(d.x, d.y, 0.9);
@@ -463,8 +499,7 @@ function begin() {
   overlay.hidden = true;
   updateControls();
 }
-byId('start').onclick = begin;
-byId('again').onclick = () => { restart(); begin(); };
+byId('again').onclick = () => { restart(); };
 for (const button of document.querySelectorAll<HTMLButtonElement>('[data-speed]')) {
   button.onclick = () => {
     rate = Number(button.dataset.speed);
@@ -490,6 +525,7 @@ function restart() {
   byId('log').replaceChildren();
   byId('intro').hidden = false;
   byId('outro').hidden = true;
+  setup.open();
   overlay.hidden = false;
   message('');
   syncAll(performance.now());
@@ -520,7 +556,7 @@ function displayPlayers() {
   return s.players.filter(p => p.onPitch).map(p => {
     const a = prev.players[p.id];
     const far = Math.abs(p.x - a.x) + Math.abs(p.y - a.y) > 4; // 瞬移（开球、换人）不插值
-    return { id: p.id, team: p.team, number: p.number, goalkeeper: p.goalkeeper,
+    return { id: p.id, team: p.team, number: p.number, goalkeeper: p.goalkeeper, label: shortName(p.id),
       x: far && !frozen ? p.x : a.x + (p.x - a.x) * k, y: far && !frozen ? p.y : a.y + (p.y - a.y) * k };
   });
 }
@@ -578,15 +614,15 @@ function syncEvents(now: number) {
       const p = s.players[e.player!];
       camera.highlight(p.x, p.y, SLOW_MS / 1000);
     }
-    if (e.type in eventNames) log(`${time(e.clock)} ${eventNames[e.type]}${e.team === undefined ? '' : ' · ' + names[e.team]}`);
+    if (e.type in eventNames) log(`${time(e.clock)} ${eventNames[e.type]}${e.team === undefined ? '' : ' · ' + names(e.team)}${e.player === undefined ? '' : ' ' + who(e.player)}`);
   }
   for (; matchCursor < match.state.events.length; matchCursor++) {
     const e = match.state.events[matchCursor];
     const clock = time(e.tick * 2700 / s.halfTicks);
     if (e.type === 'card_played') {
-      log(`${clock} ${names[e.team]}打出「${cardById[e.card!].name}」`);
+      log(`${clock} ${names(e.team)}打出「${cardById[e.card!].name}」`);
       if (e.team === 0) pendingCard = false;
-    } else if (e.type === 'card_triggered') log(`${clock} ${names[e.team]}「${cardById[e.card!].name}」生效`);
+    } else if (e.type === 'card_triggered') log(`${clock} ${names(e.team)}「${cardById[e.card!].name}」生效`);
     else if (e.type === 'rejected' && e.source === 'player') {
       if (e.command === 'playCard') pendingCard = false;
       message('未执行：' + (reasons[e.reason!] ?? e.reason));
@@ -620,7 +656,7 @@ function syncAll(now: number) {
     return chip;
   });
   byId('active').replaceChildren(...chips(0), ...chips(1));
-  const instructed = match.instructed(0).map(id => s.players[id].number + ' 号');
+  const instructed = match.instructed(0).map(id => who(id));
   byId('instructed').textContent = `带指令：${instructed.join('、') || '无'}（${instructed.length}/${INSTRUCTION_LIMIT}）`;
   syncHand();
   syncTactics();
@@ -695,8 +731,10 @@ function frame(now: number) {
   match: () => match, camera: () => camera, renderer, stats, hashMatch: () => hashMatch(match),
   screenOf: (id: number) => { const p = displayPlayers().find(q => q.id === id); return p ? camera.toScreen(p.x, p.y, 0.9) : null; },
   fitZoom: () => fitZoom(camera.view), frozen: () => frozen,
+  sides: () => sides, labels: () => renderer.lastLabels, setup: () => setup.state,
 };
 
+setup.open();
 resize();
 camera.resize(measureView());
 syncAll(performance.now());

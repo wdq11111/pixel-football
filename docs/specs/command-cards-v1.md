@@ -127,7 +127,7 @@
 const match = new Match({
   seed, minutes?, means?,
   decks: [CardId[], CardId[]],               // 各 8 张
-  coaches?: [CoachLevel | null, CoachLevel | null], // null = 玩家操控；默认 [null, 'normal']
+  coaches?: [CoachLevel | null, CoachLevel | null], // null = 玩家操控；默认 [null, 'normal']；另有 'cardless'（只换人不出牌，平衡测试的对照组）
 });
 match.submit(cmd: MatchCommand): void       // 记到 cmd.tick（必须 ≥ 当前 tick），在该 tick 开始时校验并执行
 match.canPlay(team, handIndex): { ok: boolean; reason?: string } // 界面预检，不改状态

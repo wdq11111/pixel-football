@@ -13,24 +13,24 @@
 - 2026-12-06 引擎收尾：press-high 的 1.88 秒查明是 `reports/engine/batch.txt` 里一次机器停顿的偶发值，不是热点：本地同样 500 场最慢 ≤ 100ms（seed 1 只是预热），三次复跑无一场超 100ms，故不改引擎。新增 `tests/acceptance.test.ts`，把规格验收 3/4/5/7/8/9 写成会自动失败的断言（1/2/6 原本就在 sim.test.ts），`npm test` 16 项全过，约 108 秒。
 - 2026-12-06 像素化脚本：`scripts/pixelize.ts`（+ `scripts/png.ts`）。算法直接从 `tools/pixelizer.html` 取出执行，所以与网页同一份；`npm run pixelize` 输出 65 张 PNG + palette.json，与 `assets/pixel/` 66 个文件逐字节一致（PNG 编码复刻成 pngjs 的滤波规则 + zlib level1/Z_RLE，已核对）。`tests/pixelize.test.ts` 自动验证。
 
+- 2026-12-06 第 2 步规格 `docs/specs/command-cards-v1.md`。
+- 2026-12-06 第 2 步 2.1–2.3：引擎加 18 个战术加成键 + `Modifier.trigger`；`tests/golden-engine.json` 存了改前 hash，改后不出牌逐位一致（`tests/engine-effects.test.ts`）；`src/sim/cards.ts` 24 张卡 + `tests/cards-data.test.ts`。`npm test` 21 项全过。
+- 2026-12-06 第 2 步 2.4：`src/sim/match.ts` 比赛层（能量、手牌循环、三类卡、同组互斥、紧逼核心、指令/战术/换人限制、hashMatch、重放）；`tests/match.test.ts` 覆盖验收 2–6、8，全过。`coach.ts` 先放空壳。
+
 ## 下一步（按顺序，从上往下取）
 第 2 步「实时指挥 + 战术卡」，规格：`docs/specs/command-cards-v1.md`（2026-12-06 写好）。每项做完：跑对应测试 → 提交推送 → 在这里划掉。
-1. **2.1 引擎加成键（上）+ 金标准**：先存 `tests/golden-engine.json`（验收 1），再加 line / width / mentality / drain / passLength / longShot / counter，配单元测试。
-2. **2.2 引擎加成键（下）+ 一次性触发**：wide / trap / beatTrap / keeper / secondBall / stall / fullbacks / falseNine / halfSpace / setPlay，`Modifier.trigger`；验收 1 仍通过。
-3. **2.3 卡牌数据**：`src/sim/cards.ts` 24 张卡 + 校验测试（字段、费用、插图文件存在）。
-4. **2.4 比赛层**：`src/sim/match.ts`（能量、手牌循环、出牌三种类型、互斥、紧逼核心、指令/战术/换人限制、事件、hashMatch、重放）；验收 2–6、8。
-5. **2.5 卡牌 A/B**：`tests/cards.test.ts` + `npm run batch -- cards`，调卡牌数值直到 24 张达标；验收 7。
-6. **2.6 教练 AI**：`src/sim/coach.ts`；验收 9–11、13。
-7. **2.7 观察器（上）**：赛前选难度和卡组、能量条、手牌插图、拖卡/点卡出牌。
-8. **2.8 观察器（下）**：指令轮盘与冷却、战术冷却、换人 n/5、中场自动暂停、关键时刻放慢；扩充 `tests/viewer-check.cjs`；验收 12、14。
-9. **2.9 收尾**：更新 `docs/engine-README.md` 接口说明、`reports/step2/` 报告，逐条对照验收。
+1. **2.5 卡牌 A/B**：`tests/cards.test.ts` + `npm run batch -- cards`，调卡牌数值直到 24 张达标；验收 7。
+2. **2.6 教练 AI**：`src/sim/coach.ts`；验收 9–11、13。
+3. **2.7 观察器（上）**：赛前选难度和卡组、能量条、手牌插图、拖卡/点卡出牌。
+4. **2.8 观察器（下）**：指令轮盘与冷却、战术冷却、换人 n/5、中场自动暂停、关键时刻放慢；扩充 `tests/viewer-check.cjs`；验收 12、14。
+5. **2.9 收尾**：更新 `docs/engine-README.md` 接口说明、`reports/step2/` 报告，逐条对照验收。
 - **用户待办**：iPad 实机打开 `viewer.html` 和 `tools/pixelizer.html`，确认可用（引擎验收 10 / 像素化验收 6）；第 2 步完成后再试玩出牌和指令。
 
 ## 自定决定（用户不在期间，Claude 自行决定，可改）
 - 2026-12-06 第 2 步规格里需求没写清的数值和规则都由 Claude 定，规格中标【自定】：「30 秒」按现实秒（600 tick）；能量 10 点上限、每 10 秒回 1 点、开场 4 点；卡组 8 张、手牌 4 张循环；同组卡互斥；指令每人 20 秒冷却、每队同时最多 3 人；战术字段 10 秒冷却；换人最多 5 次；「专注防守」用已有的坚守位置 + 低位防守卡覆盖，不另做。未改动需求文档里已确认的 15 项决定。
 
 ## 遇到的问题
-- 无
+- 引擎 v1 几乎不产生角球和界外球（50 场平均：角球 0、界外球 0、任意球 2、球门球 14）。门将扑出和封堵都把球弹回场内，所以底线出界几乎都是进攻方最后触球。第 2 步不改（要保持金标准不变），已在规格里调整两张定位球卡；建议第 7 步打磨时补上。
 
 ## 备注
 - 2026-12-06 前曾把引擎任务发给 GPT Astra、像素化任务发给 GPT Sol；用户已停用 GPT。若之后仍收到它们的回传，可作为参考代码对照规格验收后取用，否则全部由 Claude 自己做。

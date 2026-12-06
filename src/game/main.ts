@@ -1,0 +1,704 @@
+/// <reference types="vite/client" />
+// 等距像素比赛页（规格 iso-pixel-v1.md G、H 节）。所有操作走 match.submit；我方 = 蓝队（team 0），对手 = 教练 AI（team 1）。
+import { DT, formations } from '../sim/index';
+import type { Formation, Instruction, Tactics } from '../sim/index';
+import { cardById, cards, presetDecks, validateDeck } from '../sim/cards';
+import type { Card, CardId } from '../sim/cards';
+import type { CoachLevel } from '../sim/coach';
+import { ENERGY_MAX, ENERGY_UNIT, INSTRUCTION_LIMIT, Match, SUB_LIMIT, hashMatch } from '../sim/match';
+import type { MatchCommand } from '../sim/match';
+import { Animator } from '../render/anim';
+import { Camera, fitZoom } from '../render/camera';
+import type { View } from '../render/camera';
+import { Renderer } from './render';
+import type { DrawState } from './render';
+import frameUrl from '../../assets/pixel/03-卡牌边框/15-战术卡边框.png';
+
+type Cmd = MatchCommand extends infer C ? C extends MatchCommand ? Omit<C, 'team' | 'tick'> : never : never;
+const art = import.meta.glob('../../assets/pixel/05-战术卡插图/*.png', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
+const artFor = (card: Card) => art['../../assets/pixel/05-战术卡插图/' + card.art];
+
+const byId = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id)! as T;
+const canvas = byId<HTMLCanvasElement>('view');
+const ctx = canvas.getContext('2d', { alpha: false })!;
+const play = byId<HTMLButtonElement>('play');
+const seed = byId<HTMLInputElement>('seed');
+const difficulty = byId<HTMLSelectElement>('difficulty');
+const difficulty2 = byId<HTMLSelectElement>('difficulty2');
+const wheel = byId('wheel');
+const banner = byId('banner');
+const ghost = byId<HTMLImageElement>('ghost');
+const drawer = byId('drawer');
+const overlay = byId('overlay');
+const names = ['我方', '电脑'];
+const eventNames: Record<string, string> = {
+  goal: '进球', yellow: '黄牌', red: '红牌', substitution: '换人', half_time: '半场结束', full_time: '全场结束',
+};
+const reasons: Record<string, string> = {
+  energy: '能量不够', cooldown: '还在冷却', limit: `同时最多 ${INSTRUCTION_LIMIT} 名球员带指令`, subs: `换人已满 ${SUB_LIMIT} 次`,
+  target: '要拖到一名对方球员身上', noop: '已经是这个设置了', player: '这名球员现在不能操作', finished: '比赛已结束',
+  hand: '这张卡已不在手里', value: '无效设置', kind: '无效指令',
+};
+const kindNames: Record<string, string> = { sustained: '持续 30 秒', oneshot: '下次定位球', formation: '变阵 30 秒' };
+const GOAL_FREEZE = 2500, SLOW_MS = 2000, LABEL_ZOOM = 2.2;
+
+const renderer = new Renderer();
+let deck: CardId[] = loadDeck();
+let match = newMatch();
+let animator = new Animator(match.sim.state);
+let camera = new Camera(measureView());
+let prev = snapshot();
+let running = false, started = false;
+let rate = 1, accumulator = 0, last = 0, slowUntil = 0, freezeUntil = 0, vclock = 0;
+let engineCursor = 0, matchCursor = 0, intervalAck = false;
+let selectedCard = -1, pendingCard = false, wheelPlayer = -1, markFor = -1, queuedAt = -1;
+let dpr = 1;
+renderer.prepare(match.sim.state.players);
+
+function loadDeck(): CardId[] {
+  try {
+    const saved = JSON.parse(localStorage.getItem('pf-deck') ?? 'null');
+    validateDeck(saved);
+    return saved;
+  } catch { return [...presetDecks.player]; }
+}
+function newMatch() {
+  const level = difficulty.value as CoachLevel;
+  const value = Number(seed.value);
+  return new Match({
+    seed: Number.isInteger(value) && value >= 0 && value <= 0xffffffff ? value : 42,
+    decks: [deck, [...presetDecks[level as 'easy' | 'normal' | 'hard']]], coaches: [null, level],
+  });
+}
+function snapshot() {
+  const s = match.sim.state;
+  return { players: s.players.map(p => ({ x: p.x, y: p.y })), ball: { x: s.ball.x, y: s.ball.y, z: s.ball.z } };
+}
+function measureView(): View {
+  const hud = byId('hud').getBoundingClientRect().height;
+  const bar = byId('cardbar').getBoundingClientRect().height;
+  return { width: window.innerWidth, height: window.innerHeight, top: hud, bottom: bar };
+}
+
+function message(text: string) {
+  byId('message').textContent = text;
+  const toast = byId('toast');
+  toast.textContent = text;
+  toast.hidden = !text;
+  clearTimeout(toastTimer);
+  if (text) toastTimer = window.setTimeout(() => { toast.hidden = true; }, 2200);
+}
+let toastTimer = 0;
+function submit(cmd: Cmd) {
+  if (match.finished) return false;
+  match.submit({ ...cmd, team: 0, tick: match.tick } as MatchCommand);
+  queuedAt = match.tick;
+  if (!running) message('已排队，继续播放后执行');
+  return true;
+}
+
+// ---------- 战术与换人（抽屉） ----------
+type Field = Exclude<keyof Tactics, 'formation'> | 'formation';
+const tacticSelects: { field: Field; select: HTMLSelectElement; cool: HTMLElement }[] = [];
+function addTactic(field: Field, label: string, options: [string, string][]) {
+  const wrap = document.createElement('label');
+  const title = document.createElement('span');
+  const cool = document.createElement('span');
+  cool.className = 'cool';
+  title.append(label, ' ', cool);
+  const select = document.createElement('select');
+  select.dataset.field = field;
+  for (const [value, text] of options) select.add(new Option(text, value));
+  select.addEventListener('change', () => {
+    const raw = select.value;
+    const value = field === 'mentality' ? Number(raw) : raw;
+    const check = match.canTactic(0, field, value);
+    if (!check.ok) { message(reasons[check.reason!] ?? check.reason!); syncTactics(true); return; }
+    if (field === 'formation') submit({ type: 'formation', formation: raw as Formation });
+    else submit({ type: 'tactic', field, value } as Cmd);
+  });
+  wrap.append(title, select);
+  byId('tactics').append(wrap);
+  tacticSelects.push({ field, select, cool });
+}
+const levels: [string, string][] = [['low', '低'], ['mid', '中'], ['high', '高']];
+addTactic('formation', '阵型', formations.map(f => [f, f]));
+addTactic('style', '风格', [['possession', '控球'], ['counter', '反击'], ['direct', '直传']]);
+addTactic('pressing', '逼抢', levels);
+addTactic('defensiveLine', '防线', levels);
+addTactic('width', '宽度', [['narrow', '收窄'], ['normal', '正常'], ['wide', '拉宽']]);
+addTactic('mentality', '心态', [['-2', '-2 保守'], ['-1', '-1'], ['0', '0'], ['1', '+1'], ['2', '+2 进攻']]);
+
+function syncTactics(force = false) {
+  const t = match.sim.state.tactics[0];
+  const ready = match.state.sides[0].tacticReady;
+  for (const { field, select, cool } of tacticSelects) {
+    const left = Math.max(0, (ready[field] ?? 0) - match.tick);
+    cool.textContent = left ? `冷却 ${Math.ceil(left * DT)} 秒` : '';
+    select.disabled = match.finished || left > 0;
+    if (force || document.activeElement !== select) select.value = String(t[field]);
+  }
+}
+let rosterSignature = '';
+function syncRoster() {
+  const players = match.sim.state.players.filter(p => p.team === 0);
+  const signature = players.map(p => `${p.id}:${p.onPitch}:${p.used}`).join(',') + match.state.sides[0].subsUsed;
+  if (signature === rosterSignature) return;
+  rosterSignature = signature;
+  const out = byId<HTMLSelectElement>('sub-out');
+  const into = byId<HTMLSelectElement>('sub-in');
+  out.replaceChildren(...players.filter(p => p.onPitch).map(p => new Option(`${p.number} 号 ${p.role}`, String(p.id))));
+  into.replaceChildren(...players.filter(p => !p.onPitch && !p.used && !p.sentOff)
+    .map(p => new Option(`${p.number} 号${p.goalkeeper ? ' 门将' : ''}`, String(p.id))));
+  byId('sub-count').textContent = `${match.state.sides[0].subsUsed}/${SUB_LIMIT}`;
+}
+byId('sub-send').onclick = () => {
+  const out = Number(byId<HTMLSelectElement>('sub-out').value);
+  const into = Number(byId<HTMLSelectElement>('sub-in').value);
+  const check = match.canSubstitute(0, out, into);
+  if (!check.ok) { message(reasons[check.reason!] ?? check.reason!); return; }
+  submit({ type: 'substitute', outPlayerId: out, inPlayerId: into });
+};
+function toggleDrawer(open = drawer.hidden) {
+  drawer.hidden = !open;
+  byId('menu').setAttribute('aria-expanded', String(open));
+}
+byId('menu').onclick = () => toggleDrawer();
+
+// ---------- 点选球员 ----------
+/** 屏幕点附近（以小人身体中心为圆心）最近的场上球员。 */
+function nearest(clientX: number, clientY: number, team?: 0 | 1) {
+  const radius = Math.max(22, 12 * camera.zoom);
+  let best = Infinity, id = -1;
+  for (const p of displayPlayers()) {
+    if (team !== undefined && p.team !== team) continue;
+    const s = camera.toScreen(p.x, p.y, 0.9);
+    const d = Math.hypot(clientX - s.x, clientY - s.y);
+    if (d <= radius && d < best) { best = d; id = p.id; }
+  }
+  return id;
+}
+/** 屏幕点是否落在球场画面上（没被界面挡住）。 */
+function onPitch(clientX: number, clientY: number) {
+  const el = document.elementFromPoint(clientX, clientY);
+  return el === canvas;
+}
+
+// ---------- 卡牌 ----------
+function cardElement(card: Card, small = false) {
+  const el = document.createElement('button');
+  el.className = 'card';
+  el.style.backgroundImage = `url("${frameUrl}")`;
+  el.setAttribute('aria-label', `${card.name}，${card.cost} 费，${card.description}`);
+  el.title = card.description;
+  const img = document.createElement('img');
+  img.src = artFor(card);
+  img.alt = '';
+  const name = document.createElement('span');
+  name.className = 'name';
+  name.textContent = card.name;
+  const cost = document.createElement('span');
+  cost.className = 'cost';
+  cost.textContent = String(card.cost);
+  el.append(img, name, cost);
+  if (!small) {
+    const kind = document.createElement('span');
+    kind.className = 'kind';
+    kind.textContent = card.target === 'opponent' ? '拖到对方球员' : kindNames[card.kind];
+    el.append(kind);
+  }
+  return el;
+}
+let handSignature = '';
+let handEls: HTMLButtonElement[] = [];
+function syncHand() {
+  const side = match.state.sides[0];
+  const signature = side.hand.join() + '|' + side.queue[0] + '|' + selectedCard;
+  if (signature !== handSignature) {
+    handSignature = signature;
+    handEls = side.hand.map((id, index) => {
+      const el = cardElement(cardById[id]);
+      el.dataset.index = String(index);
+      el.dataset.card = id;
+      if (index === selectedCard) el.classList.add('selected');
+      bindDrag(el, index);
+      return el;
+    });
+    byId('hand').replaceChildren(...handEls);
+    const next = cardElement(cardById[side.queue[0]], true);
+    next.disabled = true;
+    byId('next').replaceChildren(next);
+  }
+  handEls.forEach((el, i) => {
+    const poor = side.energy < cardById[side.hand[i]].cost * ENERGY_UNIT || match.finished;
+    el.classList.toggle('poor', poor);
+    el.setAttribute('aria-disabled', String(poor));
+  });
+}
+function playAt(index: number, clientX: number, clientY: number) {
+  const id = match.state.sides[0].hand[index];
+  const card = cardById[id];
+  if (pendingCard) { message('上一张卡还在排队'); return; }
+  let target: number | undefined;
+  if (card.target === 'opponent') {
+    target = nearest(clientX, clientY, 1);
+    if (target < 0) { message(reasons.target); return; }
+  }
+  const check = match.canPlay(0, index, target);
+  if (!check.ok) { message(reasons[check.reason!] ?? check.reason!); return; }
+  if (submit({ type: 'playCard', handIndex: index, ...(target === undefined ? {} : { targetPlayerId: target }) })) {
+    pendingCard = true;
+    if (running) message(`打出「${card.name}」`);
+  }
+}
+function bindDrag(el: HTMLButtonElement, index: number) {
+  let start: { x: number; y: number; id: number } | null = null;
+  let moved = false;
+  el.addEventListener('pointerdown', e => {
+    start = { x: e.clientX, y: e.clientY, id: e.pointerId };
+    moved = false;
+    el.setPointerCapture(e.pointerId);
+  });
+  el.addEventListener('pointermove', e => {
+    if (!start || e.pointerId !== start.id) return;
+    if (!moved && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 8) {
+      moved = true;
+      ghost.src = artFor(cardById[match.state.sides[0].hand[index]]);
+      ghost.hidden = false;
+    }
+    if (moved) { ghost.style.left = e.clientX + 'px'; ghost.style.top = e.clientY + 'px'; }
+  });
+  const end = (e: PointerEvent, cancel: boolean) => {
+    if (!start || e.pointerId !== start.id) return;
+    start = null;
+    ghost.hidden = true;
+    if (cancel) return;
+    if (moved) {
+      selectedCard = -1;
+      if (onPitch(e.clientX, e.clientY)) playAt(index, e.clientX, e.clientY);
+      else message('已取消');
+    } else {
+      selectedCard = selectedCard === index ? -1 : index;
+      if (selectedCard >= 0) message(`点球场打出「${cardById[match.state.sides[0].hand[index]].name}」`);
+    }
+  };
+  el.addEventListener('pointerup', e => end(e, false));
+  el.addEventListener('pointercancel', e => end(e, true));
+}
+
+// ---------- 指令轮盘 ----------
+const wheelItems: [Instruction | null, string, number, number][] = [
+  ['forward_run', '前插', 0, -70], ['drop_deep', '回撤接应', 0, 70], ['man_mark', '盯防某人', -104, 0],
+  ['hold_position', '坚守位置', 104, 0], [null, '取消指令', 0, 126],
+];
+let wheelOpened = 0;
+function openWheel(id: number) {
+  wheelPlayer = id;
+  wheelOpened = performance.now();
+  markFor = -1;
+  wheel.replaceChildren();
+  for (const [kind, label, dx, dy] of wheelItems) {
+    const b = document.createElement('button');
+    b.dataset.kind = kind ?? 'cancel';
+    b.dataset.label = label;
+    b.style.left = dx + 'px';
+    b.style.top = dy + 'px';
+    b.textContent = label;
+    b.onclick = e => {
+      e.stopPropagation();
+      if (performance.now() - wheelOpened < 350) return; // 触屏抬手后补发的 click 不算
+      if (kind === 'man_mark') {
+        markFor = id;
+        closeWheel(false);
+        message('点一名红衣球员作为盯防目标');
+        return;
+      }
+      const check = match.canInstruct(0, id, kind);
+      if (!check.ok) { message(reasons[check.reason!] ?? check.reason!); return; }
+      submit({ type: 'instruction', playerId: id, kind });
+      closeWheel();
+    };
+    wheel.append(b);
+  }
+  const hint = document.createElement('span');
+  hint.className = 'hint';
+  hint.style.top = '-108px';
+  wheel.append(hint);
+  wheel.hidden = false;
+  syncWheel();
+}
+function closeWheel(clearMark = true) {
+  wheel.hidden = true;
+  wheelPlayer = -1;
+  if (clearMark) markFor = -1;
+}
+function syncWheel() {
+  if (wheelPlayer < 0) return;
+  const p = match.sim.state.players[wheelPlayer];
+  if (!p.onPitch) { closeWheel(); return; }
+  const left = Math.max(0, (match.state.sides[0].instructionReady[p.id] ?? 0) - match.tick);
+  const full = !match.instructed(0).includes(p.id) && match.instructed(0).length >= INSTRUCTION_LIMIT;
+  for (const b of wheel.querySelectorAll<HTMLButtonElement>('button')) {
+    if (b.dataset.kind === 'cancel') continue;
+    b.disabled = left > 0 || full || match.finished;
+    b.textContent = left > 0 ? `${b.dataset.label} ${Math.ceil(left * DT)}秒` : b.dataset.label!;
+  }
+  wheel.querySelector<HTMLElement>('.hint')!.textContent = `${p.number} 号` +
+    (p.instruction ? ' · 当前指令中' : '') + (full ? ' · 名额已满' : '');
+  const d = displayPlayers().find(q => q.id === p.id) ?? p;
+  const s = camera.toScreen(d.x, d.y, 0.9);
+  const v = camera.view;
+  wheel.style.left = Math.min(v.width - 110, Math.max(110, s.x)) + 'px';
+  wheel.style.top = Math.min(v.height - v.bottom - 150, Math.max(v.top + 125, s.y)) + 'px';
+}
+document.addEventListener('pointerdown', event => {
+  const target = event.target as Node;
+  if (wheelPlayer >= 0 && !wheel.contains(target) && target !== canvas) closeWheel();
+});
+
+// ---------- 画面手势：点、拖动、双指缩放、滚轮 ----------
+const pointers = new Map<number, { x: number; y: number; sx: number; sy: number }>();
+let gesture: 'tap' | 'pan' | 'pinch' | null = null;
+let pinchStart = { dist: 1, zoom: 1, mx: 0, my: 0 };
+canvas.addEventListener('pointerdown', e => {
+  canvas.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY });
+  if (pointers.size === 1) gesture = 'tap';
+  else if (pointers.size === 2) {
+    const [a, b] = [...pointers.values()];
+    gesture = 'pinch';
+    pinchStart = { dist: Math.hypot(a.x - b.x, a.y - b.y) || 1, zoom: camera.zoom, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
+  }
+});
+canvas.addEventListener('pointermove', e => {
+  const p = pointers.get(e.pointerId);
+  if (!p) return;
+  const dx = e.clientX - p.x, dy = e.clientY - p.y;
+  p.x = e.clientX; p.y = e.clientY;
+  if (gesture === 'tap' && Math.hypot(p.x - p.sx, p.y - p.sy) > 8) gesture = 'pan';
+  if (gesture === 'pan' && pointers.size === 1) camera.pan(dx, dy);
+  if (gesture === 'pinch' && pointers.size === 2) {
+    const [a, b] = [...pointers.values()];
+    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    camera.pan(mx - pinchStart.mx, my - pinchStart.my);
+    pinchStart.mx = mx; pinchStart.my = my;
+    camera.zoomAt(mx, my, pinchStart.zoom * Math.hypot(a.x - b.x, a.y - b.y) / pinchStart.dist);
+  }
+});
+const pointerEnd = (e: PointerEvent, cancel: boolean) => {
+  if (!pointers.has(e.pointerId)) return;
+  pointers.delete(e.pointerId);
+  if (gesture === 'tap' && !cancel && pointers.size === 0) tapPitch(e.clientX, e.clientY);
+  if (pointers.size === 0) gesture = null;
+  else if (gesture === 'pinch') gesture = 'pan';
+};
+canvas.addEventListener('pointerup', e => pointerEnd(e, false));
+canvas.addEventListener('pointercancel', e => pointerEnd(e, true));
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  camera.zoomAt(e.clientX, e.clientY, camera.zoom * Math.exp(-e.deltaY * 0.0015));
+}, { passive: false });
+function tapPitch(x: number, y: number) {
+  if (selectedCard >= 0) {
+    const index = selectedCard;
+    selectedCard = -1;
+    playAt(index, x, y);
+    return;
+  }
+  if (markFor >= 0) {
+    const target = nearest(x, y, 1);
+    if (target < 0) { message('没点中红衣球员，已取消'); markFor = -1; return; }
+    const check = match.canInstruct(0, markFor, 'man_mark', target);
+    if (!check.ok) message(reasons[check.reason!] ?? check.reason!);
+    else submit({ type: 'instruction', playerId: markFor, kind: 'man_mark', targetPlayerId: target });
+    markFor = -1;
+    return;
+  }
+  const id = nearest(x, y, 0);
+  if (id >= 0) openWheel(id); else closeWheel();
+}
+const camButton = byId<HTMLButtonElement>('cam');
+camButton.onclick = () => { camera.toggleFull(); syncCamButton(); };
+function syncCamButton() { camButton.textContent = camera.mode === 'full' ? '跟球' : '全场'; }
+
+// ---------- 卡组 ----------
+const dialog = byId<HTMLDialogElement>('deck-dialog');
+let draft: CardId[] = [];
+function renderDeckGrid() {
+  byId('deck-grid').replaceChildren(...cards.map(card => {
+    const el = cardElement(card);
+    el.setAttribute('aria-pressed', String(draft.includes(card.id)));
+    el.onclick = () => {
+      draft = draft.includes(card.id) ? draft.filter(c => c !== card.id) : draft.length < 8 ? [...draft, card.id] : draft;
+      renderDeckGrid();
+    };
+    return el;
+  }));
+  byId('deck-count').textContent = `${draft.length}/8`;
+  byId<HTMLButtonElement>('deck-apply').disabled = draft.length !== 8;
+}
+const openDeck = () => { draft = [...deck]; renderDeckGrid(); dialog.showModal?.(); dialog.open || dialog.setAttribute('open', ''); };
+byId('deck-edit').onclick = openDeck;
+byId('deck-edit2').onclick = openDeck;
+byId('deck-close').onclick = () => dialog.close();
+byId('deck-default').onclick = () => { draft = [...presetDecks.player]; renderDeckGrid(); };
+byId('deck-apply').onclick = () => {
+  deck = [...draft];
+  try { localStorage.setItem('pf-deck', JSON.stringify(deck)); } catch { /* 无痕模式 */ }
+  dialog.close();
+  restart();
+};
+
+// ---------- 播放控制 ----------
+play.onclick = () => {
+  if (match.finished) return;
+  if (!started) { begin(); return; }
+  running = !running;
+  banner.hidden = true;
+  updateControls();
+};
+function begin() {
+  started = true;
+  running = true;
+  overlay.hidden = true;
+  updateControls();
+}
+byId('start').onclick = begin;
+byId('again').onclick = () => { restart(); begin(); };
+for (const button of document.querySelectorAll<HTMLButtonElement>('[data-speed]')) {
+  button.onclick = () => {
+    rate = Number(button.dataset.speed);
+    for (const option of document.querySelectorAll('[data-speed]')) option.setAttribute('aria-pressed', String(option === button));
+  };
+}
+function restart() {
+  if (!seed.reportValidity() || seed.value === '') return;
+  match = newMatch();
+  animator = new Animator(match.sim.state);
+  renderer.prepare(match.sim.state.players);
+  prev = snapshot();
+  camera = new Camera(measureView());
+  running = false; started = false;
+  accumulator = 0; vclock = 0; freezeUntil = 0; slowUntil = 0;
+  engineCursor = matchCursor = 0;
+  intervalAck = false;
+  selectedCard = -1;
+  pendingCard = false;
+  handSignature = rosterSignature = '';
+  closeWheel();
+  banner.hidden = true;
+  byId('log').replaceChildren();
+  byId('intro').hidden = false;
+  byId('outro').hidden = true;
+  overlay.hidden = false;
+  message('');
+  syncAll(performance.now());
+  updateControls();
+  syncCamButton();
+}
+byId('reset').onclick = () => { toggleDrawer(false); restart(); };
+difficulty.onchange = () => { difficulty2.value = difficulty.value; restart(); };
+difficulty2.onchange = () => { difficulty.value = difficulty2.value; restart(); };
+
+function updateControls() {
+  play.disabled = match.finished;
+  play.textContent = !started ? '开始' : running ? '暂停' : '继续';
+  byId<HTMLButtonElement>('sub-send').disabled = match.finished;
+}
+
+const time = (seconds: number) => {
+  const n = Math.floor(seconds);
+  return String(Math.floor(n / 60)).padStart(2, '0') + ':' + String(n % 60).padStart(2, '0');
+};
+
+// ---------- 画面 ----------
+let alpha = 0;
+let frozen = false; // 进球定格：显示进球前一 tick
+function displayPlayers() {
+  const s = match.sim.state;
+  const k = frozen ? 0 : alpha;
+  return s.players.filter(p => p.onPitch).map(p => {
+    const a = prev.players[p.id];
+    const far = Math.abs(p.x - a.x) + Math.abs(p.y - a.y) > 4; // 瞬移（开球、换人）不插值
+    return { id: p.id, team: p.team, number: p.number, goalkeeper: p.goalkeeper,
+      x: far && !frozen ? p.x : a.x + (p.x - a.x) * k, y: far && !frozen ? p.y : a.y + (p.y - a.y) * k };
+  });
+}
+let ballRoll = 0;
+function drawState(): DrawState {
+  const s = match.sim.state;
+  const k = frozen ? 0 : alpha;
+  const b = s.ball, pb = prev.ball;
+  const jump = Math.abs(b.x - pb.x) + Math.abs(b.y - pb.y) > 6;
+  const ball = frozen ? { ...pb } : jump ? { x: b.x, y: b.y, z: b.z } : { x: pb.x + (b.x - pb.x) * k, y: pb.y + (b.y - pb.y) * k, z: pb.z + (b.z - pb.z) * k };
+  const players = displayPlayers().map(p => ({ ...p, pose: animator.pose(p.id, vclock) }));
+  const instructed = match.instructed(0).map(id => {
+    const ins = s.players[id].instruction;
+    const m = ins?.mark != null ? players.find(q => q.id === ins.mark) : undefined;
+    return { id, mark: m ? { x: m.x, y: m.y } : null };
+  });
+  const labels = camera.zoom >= LABEL_ZOOM ? players.map(p => p.id)
+    : [...new Set([b.owner, wheelPlayer, markFor, ...match.instructed(0)].filter(id => id >= 0))];
+  return { players, ball: { ...ball, roll: ballRoll }, selected: wheelPlayer, marking: markFor, instructed, labels };
+}
+
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  dpr = Math.min(3, window.devicePixelRatio || 1);
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+  }
+  const v = measureView();
+  const c = camera.view;
+  if (v.width !== c.width || v.height !== c.height || v.top !== c.top || v.bottom !== c.bottom) camera.resize(v);
+}
+window.addEventListener('resize', resize);
+
+function log(text: string) {
+  const line = document.createElement('div');
+  line.textContent = text;
+  const box = byId('log');
+  box.prepend(line);
+  while (box.childElementCount > 40) box.lastElementChild!.remove();
+}
+/** 处理新事件；返回 true 表示进球（要定格）。 */
+function syncEvents(now: number) {
+  const s = match.sim.state;
+  let goal = false;
+  for (; engineCursor < s.events.length; engineCursor++) {
+    const e = s.events[engineCursor];
+    if (e.type === 'goal') {
+      goal = true;
+      freezeUntil = now + GOAL_FREEZE / Math.max(1, rate / 2);
+      camera.highlight(prev.ball.x, prev.ball.y, GOAL_FREEZE / 1000);
+    }
+    if (e.type === 'red' || e.type === 'yellow') {
+      slowUntil = now + SLOW_MS;
+      const p = s.players[e.player!];
+      camera.highlight(p.x, p.y, SLOW_MS / 1000);
+    }
+    if (e.type in eventNames) log(`${time(e.clock)} ${eventNames[e.type]}${e.team === undefined ? '' : ' · ' + names[e.team]}`);
+  }
+  for (; matchCursor < match.state.events.length; matchCursor++) {
+    const e = match.state.events[matchCursor];
+    const clock = time(e.tick * 2700 / s.halfTicks);
+    if (e.type === 'card_played') {
+      log(`${clock} ${names[e.team]}打出「${cardById[e.card!].name}」`);
+      if (e.team === 0) pendingCard = false;
+    } else if (e.type === 'card_triggered') log(`${clock} ${names[e.team]}「${cardById[e.card!].name}」生效`);
+    else if (e.type === 'rejected' && e.source === 'player') {
+      if (e.command === 'playCard') pendingCard = false;
+      message('未执行：' + (reasons[e.reason!] ?? e.reason));
+    }
+  }
+  return goal;
+}
+
+function syncAll(now: number) {
+  const s = match.sim.state;
+  byId('score').textContent = s.score.join('–');
+  byId('clock').textContent = time(s.clock);
+  byId('phase').textContent = { first: '上半场', interval: '中场休息', second: '下半场', finished: '全场结束' }[s.phase];
+  const [a, b] = match.sim.getStats();
+  byId('stats').textContent = `控球 ${a.possession.toFixed(0)}% / ${b.possession.toFixed(0)}% · 射门 ${a.shots} / ${b.shots} · 电脑能量 ${(match.state.sides[1].energy / ENERGY_UNIT).toFixed(1)}`;
+  const side = match.state.sides[0];
+  const energy = side.energy / ENERGY_UNIT;
+  const cells = byId('energy-cells');
+  if (!cells.childElementCount) for (let i = 0; i < 10; i++) {
+    const c = document.createElement('div'); c.className = 'cell'; c.append(document.createElement('i')); cells.append(c);
+  }
+  [...cells.children].forEach((c, i) => {
+    (c.firstElementChild as HTMLElement).style.height = Math.max(0, Math.min(1, energy - i)) * 100 + '%';
+  });
+  byId('energy-text').textContent = `${energy.toFixed(1)} / ${ENERGY_MAX / ENERGY_UNIT}`;
+  const chips = (team: 0 | 1) => match.state.sides[team].active.map(x => {
+    const chip = document.createElement('span');
+    chip.className = team ? 'chip foe' : 'chip';
+    const left = x.armed ? '待命' : Math.max(0, Math.ceil((x.expires - match.tick) * DT)) + ' 秒';
+    chip.textContent = (team ? '电脑·' : '') + cardById[x.card].name + ' ' + left;
+    return chip;
+  });
+  byId('active').replaceChildren(...chips(0), ...chips(1));
+  const instructed = match.instructed(0).map(id => s.players[id].number + ' 号');
+  byId('instructed').textContent = `带指令：${instructed.join('、') || '无'}（${instructed.length}/${INSTRUCTION_LIMIT}）`;
+  syncHand();
+  syncTactics();
+  syncRoster();
+  syncWheel();
+  byId('slow').hidden = !(running && now < slowUntil);
+}
+
+const stats = { frames: 0, drawMs: [] as number[] };
+function frame(now: number) {
+  const elapsed = last ? Math.min(250, now - last) : 0;
+  last = now;
+  resize();
+  if (running) {
+    const slow = now < slowUntil ? 0.25 : 1;
+    if (now < freezeUntil) {
+      vclock += elapsed / (DT * 1000) * Math.min(rate, 2);
+    } else {
+      if (frozen) { frozen = false; prev = snapshot(); }
+      accumulator += elapsed * rate * slow;
+      vclock += elapsed / (DT * 1000) * rate * slow;
+      while (accumulator >= DT * 1000 && !match.finished) {
+        prev = snapshot();
+        match.step();
+        animator.update(match.sim.state, vclock);
+        accumulator -= DT * 1000;
+        if (syncEvents(now)) { frozen = true; accumulator = 0; break; }
+        if (now < slowUntil) accumulator = Math.min(accumulator, DT * 1000);
+        if (match.sim.state.phase === 'interval' && !intervalAck) {
+          intervalAck = true;
+          running = false;
+          accumulator = 0;
+          banner.textContent = '中场休息：可以调整战术、换人、出牌，点「继续」开始下半场';
+          banner.hidden = false;
+          break;
+        }
+      }
+      alpha = Math.min(1, accumulator / (DT * 1000));
+      const b = match.sim.state.ball;
+      ballRoll += Math.hypot(b.vx, b.vy) * elapsed / 1000 * rate / 0.35;
+    }
+    if (match.finished && !frozen) {
+      running = false;
+      byId('final').textContent = match.sim.state.score.join('–');
+      const [a, b] = match.sim.getStats();
+      byId('final-stats').textContent = `控球 ${a.possession.toFixed(0)}% / ${b.possession.toFixed(0)}% · 射门 ${a.shots} / ${b.shots}`;
+      byId('intro').hidden = true;
+      byId('outro').hidden = false;
+      overlay.hidden = false;
+    }
+    updateControls();
+  } else syncEvents(now);
+  if (queuedAt >= 0 && match.tick > queuedAt) {
+    queuedAt = -1;
+    if (byId('message').textContent!.startsWith('已排队')) message('');
+  }
+  const ds = drawState();
+  const ball = match.sim.state.ball;
+  camera.update(elapsed / 1000, frozen ? { x: prev.ball.x, y: prev.ball.y, vx: 0, vy: 0 } : { x: ds.ball.x, y: ds.ball.y, vx: ball.vx, vy: ball.vy });
+  syncCamButton();
+  const t0 = performance.now();
+  renderer.draw(ctx, camera, ds, dpr);
+  stats.drawMs.push(performance.now() - t0);
+  if (stats.drawMs.length > 600) stats.drawMs.shift();
+  stats.frames++;
+  syncAll(now);
+  requestAnimationFrame(frame);
+}
+
+// 测试钩子（tests/game-check.cjs 使用）
+(window as unknown as { game: object }).game = {
+  match: () => match, camera: () => camera, renderer, stats, hashMatch: () => hashMatch(match),
+  screenOf: (id: number) => { const p = displayPlayers().find(q => q.id === id); return p ? camera.toScreen(p.x, p.y, 0.9) : null; },
+  fitZoom: () => fitZoom(camera.view), frozen: () => frozen,
+};
+
+resize();
+camera.resize(measureView());
+syncAll(performance.now());
+updateControls();
+requestAnimationFrame(frame);

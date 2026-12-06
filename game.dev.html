@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>像素足球 · 比赛</title>
+<style>
+  :root { color-scheme: dark; font-family: system-ui, -apple-system, sans-serif; background: #111517; color: #FBF6E1; --hud: 56px; --card-w: 84px; --card-h: 126px; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; }
+  body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  [hidden] { display: none !important; }
+  button, select, input { font: inherit; color: inherit; background: #263347; border: 1px solid #597EAE; border-radius: 6px; min-height: 44px; min-width: 44px; padding: 0 10px; }
+  button { cursor: pointer; touch-action: manipulation; }
+  button[aria-pressed="true"] { background: #FCEAA6; color: #2D1D22; border-color: #FCEAA6; }
+  button:disabled, select:disabled { cursor: default; opacity: .5; }
+  :focus-visible { outline: 2px solid #F9D930; outline-offset: 2px; }
+  h1, h2, p { margin: 0; }
+  #view { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; display: block; touch-action: none; background: #111517; }
+  /* 顶部条 */
+  #hud { position: fixed; left: 0; right: 0; top: 0; min-height: var(--hud); display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: max(6px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 6px max(10px, env(safe-area-inset-left)); background: rgba(4, 6, 18, .78); border-bottom: 2px solid #263347; z-index: 5; }
+  .score { display: flex; align-items: center; gap: 10px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .team { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 700; }
+  .team i { width: 14px; height: 14px; border: 2px solid #040612; display: inline-block; }
+  #score { font-size: 24px; font-weight: 900; letter-spacing: 1px; background: #040612; padding: 0 10px; border: 2px solid #3F4352; }
+  #clock { font-size: 18px; font-weight: 700; }
+  #phase { font-size: 12px; color: #AFBEB6; }
+  .controls { display: flex; gap: 6px; align-items: center; }
+  #speed { display: flex; gap: 4px; }
+  #slow { position: fixed; right: 12px; top: calc(var(--hud) + 10px); background: #F9D930; color: #2D1D22; padding: 2px 8px; font-size: 12px; font-weight: 800; z-index: 4; pointer-events: none; }
+  #banner { position: fixed; left: 50%; top: calc(var(--hud) + 14px); transform: translateX(-50%); background: rgba(4, 6, 18, .9); border: 2px solid #F9D930; color: #FCEAA6; padding: 8px 14px; font-size: 14px; pointer-events: none; z-index: 4; max-width: 90vw; text-align: center; }
+  #toast { position: fixed; left: 50%; bottom: calc(var(--card-h) + 40px); transform: translateX(-50%); background: rgba(4, 6, 18, .9); padding: 6px 12px; font-size: 13px; color: #F9D930; z-index: 6; pointer-events: none; border: 1px solid #3F4352; }
+  /* 卡栏 */
+  #cardbar { position: fixed; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: end; padding: 6px max(10px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); background: linear-gradient(to top, rgba(4, 6, 18, .88), rgba(4, 6, 18, .55)); z-index: 5; pointer-events: none; }
+  #cardbar > * { pointer-events: auto; }
+  .energy { display: flex; flex-direction: column; gap: 4px; font-size: 12px; padding-bottom: 4px; }
+  #energy-cells { display: grid; grid-template-columns: repeat(10, 10px); gap: 2px; }
+  .cell { height: 24px; background: #263347; border: 1px solid #040612; position: relative; overflow: hidden; }
+  .cell i { position: absolute; left: 0; bottom: 0; right: 0; background: #1EABA0; }
+  #energy-text { font-variant-numeric: tabular-nums; color: #89B077; }
+  .handwrap { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
+  #hand { display: flex; gap: 8px; justify-content: center; }
+  .card { position: relative; width: var(--card-w); height: var(--card-h); padding: 0; border: 0; border-radius: 4px; background: #0e1b2b center / 100% 100% no-repeat; image-rendering: pixelated; touch-action: none; flex: none; }
+  .card img { position: absolute; left: 12%; top: 8.7%; width: 76%; height: 50.7%; image-rendering: pixelated; pointer-events: none; }
+  .card .name { position: absolute; left: 6px; right: 6px; top: 73.5%; font-size: 11px; font-weight: 800; color: #2a1d00; text-align: center; white-space: nowrap; pointer-events: none; overflow: hidden; }
+  .card .cost { position: absolute; left: -4px; top: -4px; width: 24px; height: 24px; border-radius: 50%; background: #1EABA0; color: #040612; font-weight: 900; font-size: 14px; line-height: 24px; text-align: center; pointer-events: none; border: 2px solid #040612; }
+  .card .kind { position: absolute; left: 8px; right: 8px; top: 60.5%; font-size: 9px; color: #D0D7C8; text-align: center; white-space: nowrap; pointer-events: none; }
+  .card.poor { filter: grayscale(.9) brightness(.65); }
+  .card.selected { outline: 3px solid #F9D930; outline-offset: 2px; }
+  .next { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 11px; color: #AFBEB6; padding-bottom: 4px; }
+  .next .card { width: calc(var(--card-w) * .66); height: calc(var(--card-h) * .66); }
+  .next .card .kind { display: none; }
+  .next .card .name { font-size: 8px; }
+  #active { display: flex; flex-wrap: wrap; gap: 4px; font-size: 11px; min-height: 18px; justify-content: center; }
+  .chip { padding: 1px 6px; background: #13827C; border: 1px solid #040612; }
+  .chip.foe { background: #851621; }
+  #ghost { position: fixed; pointer-events: none; z-index: 20; opacity: .85; width: 72px; height: 72px; image-rendering: pixelated; transform: translate(-50%, -70%); }
+  /* 指令轮盘 */
+  #wheel { position: fixed; z-index: 7; width: 0; height: 0; }
+  #wheel button { position: absolute; transform: translate(-50%, -50%); min-width: 92px; font-size: 13px; padding: 0 6px; background: rgba(16, 38, 78, .95); border: 2px solid #597EAE; }
+  #wheel .hint { position: absolute; transform: translate(-50%, -50%); font-size: 12px; white-space: nowrap; background: rgba(4, 6, 18, .9); padding: 2px 6px; }
+  /* 战术抽屉 */
+  #drawer { position: fixed; right: 0; top: var(--hud); bottom: 0; width: min(320px, 86vw); overflow-y: auto; padding: 10px max(10px, env(safe-area-inset-right)) 10px 10px; background: rgba(4, 6, 18, .94); border-left: 2px solid #263347; z-index: 8; display: flex; flex-direction: column; gap: 10px; }
+  #drawer section { padding: 8px; border: 1px solid #263347; background: #10264E; }
+  #drawer h2 { font-size: 14px; margin-bottom: 4px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .two label, .stack label { display: flex; flex-direction: column; font-size: 12px; gap: 3px; margin-top: 4px; }
+  .cool { color: #F9D930; font-size: 11px; }
+  select { width: 100%; }
+  .stack button { margin-top: 8px; width: 100%; }
+  #message { font-size: 12px; color: #F9D930; margin-top: 6px; min-height: 1.4em; }
+  #log { font-size: 12px; color: #D0D7C8; max-height: 160px; overflow: auto; display: flex; flex-direction: column; gap: 2px; }
+  .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 6px; font-size: 12px; }
+  #seed { width: 110px; }
+  /* 赛前 / 终场浮层 */
+  #overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(4, 6, 18, .55); z-index: 9; }
+  .panel { background: #10264E; border: 3px solid #597EAE; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; align-items: center; min-width: 280px; max-width: 92vw; }
+  .panel h1 { font-size: 22px; }
+  .panel p { font-size: 14px; color: #D0D7C8; text-align: center; }
+  #final { font-size: 34px; font-weight: 900; }
+  .panel .row { justify-content: center; font-size: 14px; }
+  #start { background: #F9D930; color: #2D1D22; border-color: #F9D930; font-weight: 800; min-width: 160px; }
+  dialog { background: #10264E; color: inherit; border: 3px solid #597EAE; max-width: min(860px, 96vw); max-height: 90vh; }
+  dialog::backdrop { background: rgba(0, 0, 0, .6); }
+  #deck-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; margin: 10px 0; }
+  #deck-grid .card[aria-pressed="true"] { outline: 3px solid #89B077; outline-offset: 2px; }
+  .dialog-actions { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+  /* 手机横屏 */
+  @media (max-height: 500px) {
+    :root { --hud: 48px; --card-w: 58px; --card-h: 87px; }
+    .team span, #phase, .energy > span:first-child { display: none; }
+    #score { font-size: 18px; } #clock { font-size: 14px; }
+    #speed button:not([aria-pressed="true"]) { display: none; }
+    .cell { height: 16px; } #energy-cells { grid-template-columns: repeat(10, 6px); }
+    .card .kind { display: none; } .card .name { font-size: 8px; } #active { display: none; }
+    .card .cost { width: 20px; height: 20px; line-height: 16px; font-size: 12px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="等距球场。点我方球员下指令；把卡拖到球场上出牌；双指缩放，单指拖动看别处。"></canvas>
+<header id="hud">
+  <div class="score" aria-label="比分和时钟">
+    <span class="team"><i style="background:#2E53D3"></i><span>我方</span></span>
+    <strong id="score">0–0</strong>
+    <span class="team"><span>电脑</span><i style="background:#F63226"></i></span>
+    <time id="clock">00:00</time><span id="phase">上半场</span>
+  </div>
+  <div class="controls">
+    <button id="play">开始</button>
+    <div id="speed" role="group" aria-label="播放速度"><button data-speed="1" aria-pressed="true">1×</button><button data-speed="2" aria-pressed="false">2×</button><button data-speed="4" aria-pressed="false">4×</button></div>
+    <button id="cam" aria-label="切换全场/跟球">全场</button>
+    <button id="menu" aria-label="战术面板" aria-expanded="false">☰</button>
+  </div>
+</header>
+<span id="slow" hidden>慢放</span>
+<p id="banner" hidden></p>
+<p id="toast" hidden></p>
+<div id="wheel" hidden></div>
+<div id="cardbar">
+  <div class="energy"><span>能量</span><div id="energy-cells"></div><span id="energy-text">4.0 / 10</span></div>
+  <div class="handwrap"><div id="active" aria-label="生效中的卡"></div><div id="hand" aria-label="手牌"></div></div>
+  <div class="next"><span>下一张</span><div id="next"></div></div>
+</div>
+<aside id="drawer" hidden>
+  <section><h2>我方战术</h2><div class="two" id="tactics"></div></section>
+  <section class="stack">
+    <h2>换人 <span id="sub-count">0/5</span></h2>
+    <label>换下<select id="sub-out"></select></label>
+    <label>换上<select id="sub-in"></select></label>
+    <button id="sub-send">换人</button>
+  </section>
+  <section>
+    <h2>球员指令</h2>
+    <p style="font-size:12px;color:#AFBEB6">点球场上的蓝衣球员弹出指令轮盘。每人 20 秒冷却，同时最多 3 人。</p>
+    <p id="instructed" style="font-size:12px;margin-top:4px"></p>
+    <p id="message" role="status"></p>
+  </section>
+  <section><h2>比赛</h2>
+    <p id="stats" style="font-size:12px"></p>
+    <div class="row"><label for="difficulty">对手</label><select id="difficulty" style="width:auto"><option value="easy">简单</option><option value="normal" selected>普通</option><option value="hard">困难</option></select></div>
+    <div class="row"><label for="seed">种子</label><input id="seed" type="number" min="0" max="4294967295" step="1" inputmode="numeric" value="42"></div>
+    <div class="row"><button id="deck-edit">卡组</button><button id="reset">重新开始</button></div>
+  </section>
+  <section><h2>事件</h2><div id="log"></div></section>
+</aside>
+<div id="overlay">
+  <div class="panel" id="intro">
+    <h1>像素足球</h1>
+    <p>拖卡到球场出牌，点蓝衣球员下指令。<br>双指缩放、单指拖动看别处，右上角切换全场。</p>
+    <div class="row"><label for="difficulty2">对手</label><select id="difficulty2" style="width:auto"><option value="easy">简单</option><option value="normal" selected>普通</option><option value="hard">困难</option></select><button id="deck-edit2">卡组</button></div>
+    <button id="start">开始比赛</button>
+  </div>
+  <div class="panel" id="outro" hidden>
+    <h1>全场结束</h1>
+    <div id="final">0–0</div>
+    <p id="final-stats"></p>
+    <button id="again">再来一场</button>
+  </div>
+</div>
+<dialog id="deck-dialog">
+  <h2>选择卡组（8 张，下一场生效）</h2>
+  <div id="deck-grid"></div>
+  <div class="dialog-actions"><span id="deck-count">8/8</span><span><button id="deck-default">默认</button> <button id="deck-apply">确定并重新开始</button> <button id="deck-close">取消</button></span></div>
+</dialog>
+<img id="ghost" hidden alt="">
+<script type="module" src="/src/game/main.ts"></script>
+</body>
+</html>

@@ -8,13 +8,14 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && vite build --mode game && node -e \"require('fs').copyFileSync('dist/game.html','game.html')\"",
     "test": "node --import tsx --test tests/*.test.ts",
     "pixelize": "node --import tsx scripts/pixelize.ts",
     "batch": "node --import tsx scripts/batch.ts",
     "step2": "node --import tsx scripts/step2.ts",
     "step3": "node --import tsx scripts/step3.ts",
-    "viewer-check": "npm run build && node --import tsx tests/viewer-check.cjs"
+    "viewer-check": "npm run build && node --import tsx tests/viewer-check.cjs",
+    "game-check": "npm run build && node tests/game-check.cjs"
   },
   "devDependencies": {
     "@types/node": "22.15.30",

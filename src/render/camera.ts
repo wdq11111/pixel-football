@@ -10,7 +10,7 @@ export const LEAD = 0.35;        // 往前看的秒数
 export const SMOOTH = 4;         // 平滑速度（1/秒）
 export const MARGIN = 8;         // 中心可超出球场的米数
 export const IDLE_RESUME = 4;    // 自由模式无操作多少秒后恢复跟球
-export const FOLLOW_WIDTH = 440; // 默认跟球时可见区宽多少美术像素（≈ 52 米地面）
+export const FOLLOW_WIDTH = 520; // 默认跟球时可见区宽多少美术像素（≈ 61 米地面）
 export const HIGHLIGHT = 1.4;
 
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));

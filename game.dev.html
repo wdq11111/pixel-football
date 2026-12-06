@@ -207,6 +207,57 @@
   #prematch h1 { font-size: 20px; } #prematch .vsline { font-size: 18px; font-weight: 800; }
   .venue { font-size: 11px; color: #AFBEB6; font-weight: 400; }
   #final-pens { font-size: 14px; color: #FCEAA6; }
+  /* 俱乐部经营（规格 career-v1.md K 节） */
+  .menu-row { display: flex; gap: 8px; } .menu-row button { flex: 1; font-size: 14px; }
+  .badge.money { background: #F9D930; color: #2D1D22; font-weight: 800; }
+  #hub-tabs { overflow-x: auto; flex: none; scrollbar-width: none; } #hub-tabs button { flex: none; }
+  .blockers { background: #4A2A1E; border: 2px solid #F9AF5A; padding: 6px 8px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+  .blockers button { min-height: 44px; }
+  .squad-table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .squad-table th, .squad-table td { padding: 2px 4px; text-align: center; white-space: nowrap; }
+  .squad-table th { color: #AFBEB6; font-weight: 400; position: sticky; top: -6px; background: #0E1B2B; z-index: 1; }
+  .squad-table .tl { text-align: left; max-width: 11em; overflow: hidden; text-overflow: ellipsis; }
+  .squad-table tr:nth-child(even) td { background: #10203A; }
+  .squad-table td.up { color: #89B077; font-weight: 800; } .squad-table td.down { color: #F9AF5A; font-weight: 800; }
+  .squad-table td.tag { color: #F63226; font-weight: 800; }
+  .squad-table button { min-height: 44px; padding: 0 8px; font-size: 12px; }
+  .fitcell i { display: inline-block; vertical-align: middle; width: 36px; height: 6px; background: #263347; margin-right: 4px; } .fitcell i b { display: block; height: 100%; }
+  .finance { margin-top: 8px; font-size: 12px; } .finance p { padding: 1px 0; } .finance .in { color: #89B077; } .finance .out { color: #F9AF5A; }
+  .offer { display: flex; align-items: center; gap: 6px; font-size: 13px; padding: 4px; background: #10264E; margin-bottom: 4px; }
+  .offer span { flex: 1; }
+  .filters { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; } .filters select { width: auto; min-height: 44px; }
+  .packs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .pack { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px; background: #10264E; border: 2px solid #3B537A; text-align: center; }
+  .pack img { width: 96px; image-rendering: pixelated; } .pack b { font-size: 15px; } .pack small { font-size: 11px; color: #AFBEB6; }
+  .tactic-row { display: flex; flex-wrap: wrap; gap: 4px; } .tactic-row .card { --card-w: 58px; --card-h: 87px; pointer-events: none; }
+  .pack-stage { position: relative; min-height: 220px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  .pack-stage .glow { position: absolute; width: 320px; max-width: 90%; image-rendering: pixelated; animation: spin 6s linear infinite; opacity: .8; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .pack-cards, .reward-row { position: relative; display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+  .pack-slot, .reward-slot { display: flex; flex-direction: column; align-items: center; gap: 4px; max-width: 132px; text-align: center; font-size: 11px; }
+  .pack-slot { animation: flipIn .5s both; } .pack-stage.skip .pack-slot { animation: none; }
+  .pack-slot[data-rarity="gold"] .pcard { filter: drop-shadow(0 0 6px #F9D930); } .pack-slot[data-rarity="legend"] .pcard { filter: drop-shadow(0 0 10px #FBF6E1) drop-shadow(0 0 4px #F9D930); }
+  @keyframes flipIn { from { opacity: 0; transform: rotateY(90deg) scale(.8); } to { opacity: 1; transform: none; } }
+  .pack-slot .pcard, .reward-slot .pcard { --pc-w: 88px; pointer-events: none; }
+  .reward-slot { cursor: pointer; padding: 6px; border: 2px solid transparent; min-width: 100px; min-height: 44px; }
+  .reward-slot.chosen { border-color: #F9D930; background: #3B537A; }
+  .reward-slot .card { pointer-events: none; }
+  .event-card { position: relative; width: 168px; height: 240px; margin: 0 auto; }
+  .event-card .frame { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+  .event-card .art { position: absolute; left: 14%; top: 14%; width: 72%; image-rendering: pixelated; }
+  .event-card b { position: absolute; left: 0; right: 0; bottom: 12%; text-align: center; font-size: 15px; color: #FCEAA6; text-shadow: 0 1px #040612; }
+  .event-text { text-align: center; font-size: 14px; }
+  #season-dialog-actions button { min-height: 44px; }
+  .report { background: #10264E; padding: 6px 8px; font-size: 13px; } .report h3 { font-size: 13px; color: #AFBEB6; }
+  .report .bad { color: #F9AF5A; } .report .good { color: #89B077; }
+  .pcard .lv { position: absolute; left: 4%; bottom: 3%; font-size: calc(var(--pc-w, 64px) * .14); text-decoration: none; font-weight: 900; background: #1EABA0; color: #040612; padding: 0 2px; }
+  .pcard .fm { position: absolute; left: 4%; top: 30%; font-size: calc(var(--pc-w, 64px) * .16); text-decoration: none; font-weight: 900; text-shadow: 0 1px #040612; }
+  .pcard .fm.up { color: #63AE18; } .pcard .fm.down { color: #F9AF5A; }
+  .pcard .fitbar { position: absolute; display: block; left: 10%; right: 10%; bottom: -5px; height: 4px; background: #263347; quotes: none; }
+  .pcard .fitbar::before, .pcard .fitbar::after { content: none; } .pcard .fitbar i { display: block; height: 100%; }
+  .pcard .tag { position: absolute; right: 2%; top: 30%; font-size: calc(var(--pc-w, 64px) * .15); font-weight: 900; background: #F63226; color: #FBF6E1; padding: 0 2px; }
+  .pcard.locked { opacity: .55; } .card.locked { opacity: .35; filter: grayscale(1); }
+  #career-toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 60; background: #040612; color: #FCEAA6; border: 2px solid #F9D930; padding: 8px 14px; font-size: 14px; pointer-events: none; }
   /* 手机横屏 */
   @media (max-height: 500px) {
     :root { --hud: 48px; --card-w: 58px; --card-h: 87px; }
@@ -229,6 +280,9 @@
     .fx { grid-template-columns: 8em 1.4em 1fr auto; font-size: 12px; }
     .round-list { grid-template-columns: 1fr; } #season-dialog-body { max-height: 52vh; }
     .champion { font-size: 24px; }
+    .squad-table .px { display: none; } .squad-table { font-size: 11px; } .packs { grid-template-columns: 1fr 1fr; } .pack img { width: 56px; }
+    .pack-stage { min-height: 150px; } .pack-slot .pcard, .reward-slot .pcard { --pc-w: 60px; } .event-card { width: 112px; height: 160px; }
+    .menu-row button { min-height: 44px; }
   }
 </style>
 </head>
@@ -286,16 +340,18 @@
       <div class="menu-box">
         <h1>像素足球</h1>
         <p class="sub">2026/27 欧冠 · 36 队</p>
-        <button id="menu-continue" class="primary" hidden>继续赛季<small id="menu-continue-sub"></small></button>
-        <button id="menu-new">新赛季</button>
+        <button id="menu-continue" class="primary" hidden>继续经营<small id="menu-continue-sub"></small></button>
+        <button id="menu-new">新经营</button>
         <button id="menu-friendly">友谊赛</button>
-        <button id="menu-deck">卡组</button>
+        <button id="menu-deck">友谊赛卡组</button>
+        <div class="menu-row"><button id="menu-export" hidden>导出存档</button><button id="menu-import">导入存档</button></div>
+        <input id="menu-file" type="file" accept=".json,application/json" hidden>
       </div>
     </section>
     <section class="step" id="step-season-new" hidden>
       <div class="step-head">
         <button id="new-back" aria-label="返回主菜单">‹ 菜单</button>
-        <h1>新赛季 · 选择执教球队</h1>
+        <h1>新经营 · 选择执教球队</h1>
         <span id="new-pick" class="badge"></span>
         <label class="inline" for="new-level">难度</label><select id="new-level" style="width:auto"><option value="easy">简单</option><option value="normal" selected>普通</option><option value="hard">困难</option></select>
         <button id="new-start" class="primary">开始抽签</button>
@@ -318,19 +374,20 @@
         <span id="hub-round" class="badge"></span>
         <span id="hub-rank" class="badge"></span>
         <span id="hub-level" class="badge"></span>
+        <span id="hub-money" class="badge money"></span>
         <button id="hub-lineup">组阵</button>
         <button id="hub-deck">卡组</button>
       </div>
       <div class="hub-body">
         <div class="hub-next" id="hub-next"></div>
         <div class="hub-right">
-          <div id="hub-tabs" role="group" aria-label="赛季信息"><button data-tab="table" aria-pressed="true">积分榜</button><button data-tab="fixtures" aria-pressed="false">赛程</button><button data-tab="ko" aria-pressed="false">淘汰赛</button></div>
+          <div id="hub-tabs" role="group" aria-label="赛季信息"><button data-tab="table" aria-pressed="true">积分榜</button><button data-tab="fixtures" aria-pressed="false">赛程</button><button data-tab="ko" aria-pressed="false">淘汰赛</button><button data-tab="team" aria-pressed="false">球队</button><button data-tab="market" aria-pressed="false">转会</button><button data-tab="packs" aria-pressed="false">卡包</button></div>
           <div id="hub-pane"></div>
         </div>
       </div>
     </section>
     <section class="step" id="step-end" hidden>
-      <div class="step-head"><h1>赛季结束</h1><button id="end-menu">回主菜单</button><button id="end-again" class="primary">再来一季</button></div>
+      <div class="step-head"><h1>赛季结束</h1><button id="end-menu">回主菜单</button><button id="end-again">新经营</button><button id="end-next" class="primary">下一季 ›</button></div>
       <div id="end-body"></div>
     </section>
     <section class="step" id="step-club" hidden>
@@ -389,10 +446,11 @@
   <div id="season-dialog-actions"></div>
 </dialog>
 <dialog id="deck-dialog">
-  <h2>选择卡组（8 张，下一场生效）</h2>
+  <h2 id="deck-title">选择卡组（8 张，下一场生效）</h2>
   <div id="deck-grid"></div>
   <div class="dialog-actions"><span id="deck-count">8/8</span><span><button id="deck-default">默认</button> <button id="deck-apply">确定并重新开始</button> <button id="deck-close">取消</button></span></div>
 </dialog>
+<div id="career-toast" role="status" hidden></div>
 <img id="ghost" hidden alt="">
 <script type="module" src="/src/game/main.ts"></script>
 </body>

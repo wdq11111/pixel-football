@@ -84,7 +84,7 @@ function newMatch() {
   const value = context ? context.seed : Number(seed.value);
   const home = context?.player ?? setup.state.club ?? clubs.find(c => c.id === 'arsenal')!;
   const away = context?.opponent ?? (setup.state.opponent.id === home.id ? clubs.find(c => c.id !== home.id)! : setup.state.opponent);
-  const lineups = context ? [loadLineup(home), aiLineup(away.id)] : [setup.state.lineup ?? defaultLineup(home), defaultLineup(away)];
+  const lineups = context ? context.lineups : [setup.state.lineup ?? defaultLineup(home), defaultLineup(away)];
   sides = [home, away].map((club, i) => {
     const byCard = new Map(club.squad.map(c => [c.id, c]));
     return { club, lineup: lineups[i], cards: [...lineups[i].starters, ...lineups[i].bench].map(id => byCard.get(id)!) };
@@ -97,8 +97,8 @@ function newMatch() {
   syncTeams();
   return new Match({
     seed: Number.isInteger(value) && value >= 0 && value <= 0xffffffff ? value : 42,
-    teams: [teamSetup(home.squad, lineups[0]), teamSetup(away.squad, lineups[1])],
-    decks: [deck, [...presetDecks[level as 'easy' | 'normal' | 'hard']]], coaches: [null, level],
+    teams: context ? context.teams : [teamSetup(home.squad, lineups[0]), teamSetup(away.squad, lineups[1])],
+    decks: [context ? context.deck : deck, [...presetDecks[level as 'easy' | 'normal' | 'hard']]], coaches: [null, level],
   });
 }
 const names = (team: 0 | 1) => sides[team]?.club.short ?? (team ? '电脑' : '我方');
@@ -478,10 +478,17 @@ function syncCamButton() { camButton.textContent = camera.mode === 'full' ? '跟
 // ---------- 卡组 ----------
 const dialog = byId<HTMLDialogElement>('deck-dialog');
 let draft: CardId[] = [];
+/** 经营卡组（规格 career-v1.md H 节）：只能用拥有的卡，存经营档。null = 友谊赛卡组。 */
+let deckMode: { owned: string[]; save(d: CardId[]): void } | null = null;
 function renderDeckGrid() {
   byId('deck-grid').replaceChildren(...cards.map(card => {
     const el = cardElement(card);
     el.setAttribute('aria-pressed', String(draft.includes(card.id)));
+    el.dataset.card = card.id;
+    if (deckMode && !deckMode.owned.includes(card.id)) {
+      el.classList.add('locked'); el.disabled = true; el.title = '未拥有：开卡包或赢球三选一获得';
+      return el;
+    }
     el.onclick = () => {
       draft = draft.includes(card.id) ? draft.filter(c => c !== card.id) : draft.length < 8 ? [...draft, card.id] : draft;
       renderDeckGrid();
@@ -491,12 +498,30 @@ function renderDeckGrid() {
   byId('deck-count').textContent = `${draft.length}/8`;
   byId<HTMLButtonElement>('deck-apply').disabled = draft.length !== 8;
 }
-const openDeck = () => { draft = [...deck]; renderDeckGrid(); dialog.showModal?.(); dialog.open || dialog.setAttribute('open', ''); };
+function showDeckDialog(current: CardId[]) {
+  draft = [...current];
+  byId('deck-title').textContent = deckMode ? `赛季卡组（8 张，已拥有 ${deckMode.owned.length}/24）` : '选择卡组（8 张，下一场生效）';
+  byId('deck-default').hidden = !!deckMode;
+  renderDeckGrid(); dialog.showModal?.(); dialog.open || dialog.setAttribute('open', '');
+}
+const openDeck = () => { deckMode = null; showDeckDialog(context ? context.deck : deck); };
+/** 经营卡组编辑。 */
+function openCareerDeck(owned: string[], current: CardId[], save: (d: CardId[]) => void) {
+  deckMode = { owned, save };
+  showDeckDialog(current);
+}
 byId('deck-edit').onclick = openDeck;
 byId('deck-edit2').onclick = openDeck;
 byId('deck-close').onclick = () => dialog.close();
 byId('deck-default').onclick = () => { draft = [...presetDecks.player]; renderDeckGrid(); };
 byId('deck-apply').onclick = () => {
+  if (deckMode) {
+    deckMode.save([...draft]);
+    if (context) context.deck = [...draft];
+    dialog.close();
+    if (context && !started) restart();
+    return;
+  }
   deck = [...draft];
   try { localStorage.setItem('pf-deck', JSON.stringify(deck)); } catch { /* 无痕模式 */ }
   dialog.close();
@@ -528,7 +553,7 @@ byId('season-continue').onclick = () => {
 };
 byId('prematch-start').onclick = () => begin();
 byId('prematch-back').onclick = () => { const ctx = context; context = null; showSeasonScreens(); ctx?.back(); };
-byId('prematch-deck').onclick = () => openDeck();
+byId('prematch-deck').onclick = () => { if (context?.openDeck) context.openDeck(); else openDeck(); };
 /** 赛前浮层显示赛季各页（主菜单、主页等），比赛页面藏在后面。 */
 function showSeasonScreens() {
   running = false; started = false;
@@ -739,7 +764,7 @@ function showOutro() {
   if (context) {
     const homeTeam: 0 | 1 = context.fixture.home === context.player.id ? 0 : 1;
     const ids = [sides[0].cards.map(c => c.id), sides[1].cards.map(c => c.id)] as const;
-    seasonResult = resultFromState(s, ids, homeTeam, context.pens);
+    seasonResult = resultFromState(s, ids, homeTeam, context.pens, 0);
     if (seasonResult.pens) {
       // 换回玩家视角（0 队在左）。
       const mine = homeTeam === 0 ? 0 : 1;
@@ -831,7 +856,9 @@ function frame(now: number) {
 const seasonUI = initSeasonUI({
   play: playSeason,
   openDeck,
-  editLineup: (club, done) => { byId('prematch').hidden = true; byId('intro').hidden = false; setup.editLineup(club, done); },
+  openCareerDeck,
+  tacticCard: (id: string) => cardElement(cardById[id]),
+  editLineup: (club, done, options) => { byId('prematch').hidden = true; byId('intro').hidden = false; setup.editLineup(club, done, options); },
   friendly: () => { context = null; restart(); },
 });
 seasonUI.openMenu();

@@ -69,7 +69,10 @@ function bustFor(card: PlayerCard, onReady: () => void): string {
 }
 
 /** 一张球员卡（小卡/大卡同一结构，尺寸由 CSS 变量 --pc-w 决定）。 */
-export function cardElement(card: PlayerCard, opts: { fit?: 'ok' | 'bad' | null } = {}) {
+/** 经营状态角标（规格 career-v1.md K 节 8）：体能条、状态箭头、等级、伤停标记。 */
+export interface CardStatus { fitness?: number; form?: number; level?: number; tag?: string; locked?: boolean }
+export const formArrow = (f: number) => (f >= 2 ? '↑↑' : f === 1 ? '↑' : f === 0 ? '–' : f === -1 ? '↓' : '↓↓');
+export function cardElement(card: PlayerCard, opts: { fit?: 'ok' | 'bad' | null; status?: CardStatus } = {}) {
   const el = document.createElement('button');
   const L = layout[card.rarity];
   el.className = `pcard ${L.tone}`;
@@ -92,6 +95,20 @@ export function cardElement(card: PlayerCard, opts: { fit?: 'ok' | 'bad' | null 
     const f = document.createElement('em');
     f.className = `fit ${opts.fit}`; f.textContent = opts.fit === 'ok' ? '−4' : '−10';
     el.append(f);
+  }
+  const st = opts.status;
+  if (st) {
+    if (st.level && st.level > 1) { const lv = document.createElement('u'); lv.className = 'lv'; lv.textContent = `+${st.level - 1}`; el.append(lv); }
+    if (st.form !== undefined && st.form !== 0) { const fm = document.createElement('s'); fm.className = `fm ${st.form > 0 ? 'up' : 'down'}`; fm.textContent = formArrow(st.form); el.append(fm); }
+    if (st.fitness !== undefined) {
+      const fb = document.createElement('q'); fb.className = 'fitbar';
+      const fill = document.createElement('i'); fill.style.width = st.fitness + '%';
+      fill.style.background = st.fitness >= 80 ? '#63AE18' : st.fitness >= 60 ? '#F9D930' : '#F63226';
+      fb.append(fill); el.append(fb);
+    }
+    if (st.tag) { const t = document.createElement('mark'); t.className = 'tag'; t.textContent = st.tag; el.append(t); }
+    if (st.locked) el.classList.add('locked');
+    el.dataset.tag = st.tag ?? '';
   }
   return el;
 }
@@ -138,6 +155,15 @@ export function clubButtons(container: HTMLElement, list: Club[], current: Club 
 }
 
 export interface SetupState { club: Club | null; opponent: Club; lineup: Lineup | null }
+export interface CareerLineupOptions {
+  lineup: Lineup;
+  save(l: Lineup): void;
+  status(id: string): CardStatus;
+  /** 「自动选阵（避开伤停）」。 */
+  auto(formation: Formation): Lineup;
+  /** 阵容问题（含伤停），null = 没问题。 */
+  problem(l: Lineup): string | null;
+}
 const byId = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id)! as T;
 /** 赛前浮层里只显示一个步骤页（友谊赛三步与赛季各页共用）。 */
 export function showStep(id: string) {
@@ -155,6 +181,8 @@ export function initSetup(onStart: () => void) {
   let selected: string | null = null;
   /** 赛季模式进组阵页时：返回/完成都回到赛季主页（规格 season-v1.md F 节）。 */
   let lineupReturn: (() => void) | null = null;
+  /** 经营模式（规格 career-v1.md B6、K 节 8）：阵容存经营档，伤停锁在看台。 */
+  let career: CareerLineupOptions | null = null;
 
   function show(step: 'club' | 'lineup' | 'opponent') {
     showStep('step-' + step);
@@ -192,18 +220,19 @@ export function initSetup(onStart: () => void) {
     save(); renderLineup();
   };
   byId('lineup-auto').onclick = () => {
-    state.lineup = autoLineup(state.club!.squad, state.lineup!.formation);
+    state.lineup = career ? career.auto(state.lineup!.formation) : autoLineup(state.club!.squad, state.lineup!.formation);
     selected = null; save(); renderLineup();
   };
   byId('lineup-back').onclick = () => { if (lineupReturn) lineupReturn(); else show('club'); };
   byId('lineup-next').onclick = () => {
     if (validateLineup(state.club!.squad, state.lineup!)) return;
+    if (career?.problem(state.lineup!)) return;
     if (lineupReturn) lineupReturn(); else show('opponent');
   };
   byId('opponent-back').onclick = () => show('lineup');
   byId('start').onclick = () => onStart();
 
-  const save = () => store.set(`pf-lineup-${state.club!.id}`, state.lineup);
+  const save = () => { if (career) career.save(state.lineup!); else store.set(`pf-lineup-${state.club!.id}`, state.lineup); };
   const reserves = () => state.club!.squad.filter(c => !state.lineup!.starters.includes(c.id) && !state.lineup!.bench.includes(c.id)).map(c => c.id);
   /** 位置标识：s3 = 首发第 3 位，b2 = 替补第 2 位，r0 = 看台第 0 位。 */
   function at(key: string): string {
@@ -219,6 +248,8 @@ export function initSetup(onStart: () => void) {
   function swap(a: string, b: string) {
     if (a === b) return;
     const [ka, kb] = [keyOf(a), keyOf(b)];
+    // 伤停球员锁在看台：不能换进首发/替补。
+    if (career && ((career.status(a).locked && kb[0] !== 'r') || (career.status(b).locked && ka[0] !== 'r'))) return;
     const l = structuredClone(state.lineup!);
     const put = (key: string, id: string) => {
       const i = Number(key.slice(1));
@@ -276,8 +307,10 @@ export function initSetup(onStart: () => void) {
     formationSelect.value = l.formation;
     byId('lineup-ovr').textContent = `首发均分 ${lineupOverall(club.squad, l).toFixed(1)}`;
     const error = validateLineup(club.squad, l);
-    byId('lineup-error').textContent = error ? lineupErrors[error] : '';
-    byId<HTMLButtonElement>('lineup-next').disabled = !!error;
+    const problem = error ? lineupErrors[error] : career?.problem(l) ?? '';
+    byId('lineup-error').textContent = problem;
+    byId<HTMLButtonElement>('lineup-next').disabled = !!problem;
+    byId('lineup-auto').textContent = career ? '自动选阵（避开伤停）' : '自动选阵';
     const board = byId('pitch-board');
     const rect = board.getBoundingClientRect();
     const horizontal = rect.width > rect.height;
@@ -285,7 +318,7 @@ export function initSetup(onStart: () => void) {
     const nodes = l.starters.map((id, i) => {
       const c = byCard.get(id)!;
       const fit = fitOf(roles[i], c.pos);
-      const el = cardElement(c, { fit: fit === 'ok' || fit === 'bad' ? fit : null });
+      const el = cardElement(c, { fit: fit === 'ok' || fit === 'bad' ? fit : null, status: career?.status(id) });
       const { x, y } = shape[l.formation][i];
       const along = (x + 49) / 71; // 0 = 本方球门，1 = 最前
       const across = y / 49; // −0.5…0.5
@@ -296,7 +329,7 @@ export function initSetup(onStart: () => void) {
       return el;
     });
     board.replaceChildren(...nodes);
-    const row = (ids: string[]) => ids.map(id => { const el = cardElement(byCard.get(id)!); bindCard(el, id); return el; });
+    const row = (ids: string[]) => ids.map(id => { const el = cardElement(byCard.get(id)!, { status: career?.status(id) }); bindCard(el, id); return el; });
     byId('bench-row').replaceChildren(...row(l.bench));
     byId('reserve-row').replaceChildren(...row(reserves()));
     renderDetail(selected ? byCard.get(selected) ?? null : null);
@@ -328,6 +361,14 @@ export function initSetup(onStart: () => void) {
       if (fit !== 'good') where.style.color = fit === 'ok' ? '#F9D930' : '#F63226';
     } else where.textContent = l.bench.includes(card.id) ? '替补' : '看台（不进比赛名单）';
     info.append(h, meta, where);
+    if (career) {
+      const st = career.status(card.id);
+      const line = document.createElement('div');
+      line.className = 'cstatus';
+      line.textContent = `体能 ${st.fitness ?? 100} · 状态 ${formArrow(st.form ?? 0)} · 等级 ${st.level ?? 1}${st.tag ? ` · ${st.tag}` : ''}`;
+      if (st.locked) line.style.color = '#F9AF5A';
+      info.append(line);
+    }
     for (const k of faceKeys(card.pos)) {
       const bar = document.createElement('div');
       bar.className = 'bar';
@@ -346,15 +387,17 @@ export function initSetup(onStart: () => void) {
     /** 打开赛前浮层：没选过球队从第 1 步开始，否则直接到第 3 步。 */
     open(step?: 'club' | 'lineup' | 'opponent') {
       lineupReturn = null;
+      career = null;
       byId('lineup-back').textContent = '‹ 球队';
       byId('lineup-next').textContent = '下一步 ›';
       show(step ?? (state.club ? 'opponent' : 'club'));
     },
     /** 赛季模式：编辑某队阵容，返回/完成时调用 done。 */
-    editLineup(club: Club, done: () => void) {
+    editLineup(club: Club, done: () => void, options?: CareerLineupOptions) {
+      career = options ?? null;
       state.club = club;
-      state.lineup = loadLineup(club);
-      store.set('pf-club', club.id);
+      state.lineup = options ? options.lineup : loadLineup(club);
+      if (!options) store.set('pf-club', club.id);
       selected = null;
       lineupReturn = done;
       byId('lineup-back').textContent = '‹ 返回';

@@ -2,6 +2,7 @@
 // 后台模拟、本轮比分与赛后报告、三选一、事件卡、开卡包、赛季结束与下一季、存档导出导入。
 // 逻辑全在 src/sim（season / career / manage / market / packs / events / flow）；这里只管界面和本地存档。
 import { sfx } from './audio';
+import { rollNumber } from './motion';
 import { clubById, clubs } from '../data/index';
 import type { Club } from '../data/index';
 import { clubIds, seasonClubs } from '../sim/campaign';
@@ -255,7 +256,7 @@ export function initSeasonUI(api: Api) {
     const rank = ranks().get(s.club)!;
     byId('hub-rank').textContent = s.league ? `联赛阶段第 ${s.league.indexOf(s.club) + 1} 名` : `排名 第 ${rank}`;
     byId('hub-level').textContent = `难度 ${levelName[s.level]}`;
-    byId('hub-money').textContent = `经费 ${moneyText(career!.money)}`;
+    rollNumber(byId('hub-money'), career!.money, v => `经费 ${moneyText(v)}`);
     renderNext(r, outcome);
     for (const b of document.querySelectorAll<HTMLButtonElement>('#hub-tabs [data-tab]')) b.setAttribute('aria-pressed', String(b.dataset.tab === tab));
     const pane = byId('hub-pane');
@@ -732,7 +733,9 @@ export function initSeasonUI(api: Api) {
     if (round <= 8) {
       const now = ranks();
       const a = before.get(s.club)!, b = now.get(s.club)!;
-      notes.push(el('p', 'note', round === 1 ? `排名 第 ${b}` : `排名 ${a} → ${b}${a === b ? '' : a > b ? `（↑${a - b}）` : `（↓${b - a}）`}`));
+      const rank = el('p', 'note', round === 1 ? `排名 第 ${b}` : `排名 ${a} → ${b}`);
+      if (round !== 1 && a !== b) rank.append(el('span', `rank-arrow ${a > b ? 'up' : 'down'}`, a > b ? `（↑${a - b}）` : `（↓${b - a}）`));
+      notes.push(rank);
     }
     const msg = stageMessage(round);
     if (msg) notes.push(el('p', 'stage-msg', msg));

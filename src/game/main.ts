@@ -26,6 +26,7 @@ import { kits, matchKits, resolveKits, setMatchKits } from '../render/kits';
 import type { DrawState } from './render';
 import frameUrl from '../../assets/pixel/03-卡牌边框/15-战术卡边框.png';
 import { SOUND_DURATION, renderSound, sfx } from './audio';
+import { animate, reducedMotion } from './motion';
 
 type Cmd = MatchCommand extends infer C ? C extends MatchCommand ? Omit<C, 'team' | 'tick'> : never : never;
 const art = import.meta.glob('../../assets/pixel/05-战术卡插图/*.png', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
@@ -144,6 +145,7 @@ function message(text: string) {
   if (text) toastTimer = window.setTimeout(() => { toast.hidden = true; }, 2200);
 }
 let toastTimer = 0;
+let lastWhole = 0;
 function submit(cmd: Cmd) {
   if (match.finished) return false;
   match.submit({ ...cmd, team: 0, tick: match.tick } as MatchCommand);
@@ -303,6 +305,7 @@ function playAt(index: number, clientX: number, clientY: number) {
   if (!check.ok) { message(reasons[check.reason!] ?? check.reason!); return; }
   if (submit({ type: 'playCard', handIndex: index, ...(target === undefined ? {} : { targetPlayerId: target }) })) {
     pendingCard = true;
+    flyCard(index, clientX, clientY);
     if (running) message(`打出「${card.name}」`);
   }
 }
@@ -700,7 +703,15 @@ function syncEvents(now: number) {
       camera.highlight(p.x, p.y, SLOW_MS / 1000);
     }
     // 音效（规格 polish-v1.md D2）。
-    if (e.type === 'goal') sfx.play('goal');
+    if (e.type === 'goal') {
+      sfx.play('goal');
+      // 动效：比分弹跳 + 进球横幅（定格结束滑出）。
+      animate(byId('score'), [{ transform: 'scale(1)' }, { transform: 'scale(1.6)' }, { transform: 'scale(.9)' }, { transform: 'scale(1)' }], 600);
+      const gb = byId('goal-banner');
+      gb.textContent = `进球！ ${names(e.team!)} ${e.player === undefined ? '' : who(e.player)}`;
+      gb.hidden = false;
+      animate(gb, [{ opacity: 0, transform: 'translate(-50%, -24px)' }, { opacity: 1, transform: 'translate(-50%, 0)' }], 250);
+    }
     else if (e.type === 'save') sfx.play('save');
     else if (e.type === 'yellow' || e.type === 'red') sfx.play('foul_card');
     else if (e.type === 'kickoff' || e.type === 'foul' || e.type === 'offside') sfx.play('whistle');
@@ -737,6 +748,9 @@ function syncAll(now: number) {
   if (!cells.childElementCount) for (let i = 0; i < 10; i++) {
     const c = document.createElement('div'); c.className = 'cell'; c.append(document.createElement('i')); cells.append(c);
   }
+  const whole = Math.floor(energy);
+  if (whole > lastWhole && whole > 0) animate(cells.children[whole - 1] as HTMLElement, [{ opacity: 0.4 }, { opacity: 1 }], 300);
+  lastWhole = whole;
   [...cells.children].forEach((c, i) => {
     (c.firstElementChild as HTMLElement).style.height = Math.max(0, Math.min(1, energy - i)) * 100 + '%';
   });
@@ -789,6 +803,26 @@ function showOutro() {
   overlay.hidden = false;
 }
 
+function hideGoalBanner() {
+  const gb = byId('goal-banner');
+  if (gb.hidden) return;
+  const a = animate(gb, [{ opacity: 1, transform: 'translate(-50%, 0)' }, { opacity: 0, transform: 'translate(-50%, -24px)' }], 250);
+  if (a) a.onfinish = () => { gb.hidden = true; }; else gb.hidden = true;
+}
+/** 出牌飞卡：复制卡面从卡栏飞向落点并淡出。 */
+function flyCard(index: number, x: number, y: number) {
+  if (reducedMotion()) return;
+  const src = handEls[index];
+  if (!src) return;
+  const r = src.getBoundingClientRect();
+  const ghost = src.cloneNode(true) as HTMLElement;
+  ghost.classList.add('fly-card');
+  Object.assign(ghost.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
+  document.body.append(ghost);
+  const dx = x - (r.left + r.width / 2), dy = y - (r.top + r.height / 2);
+  const a = animate(ghost, [{ transform: 'none', opacity: 1 }, { transform: `translate(${dx}px, ${dy}px) scale(.4)`, opacity: 0 }], 300);
+  if (a) a.onfinish = () => ghost.remove(); else ghost.remove();
+}
 const stats = { frames: 0, drawMs: [] as number[] };
 function frame(now: number) {
   const elapsed = last ? Math.min(250, now - last) : 0;
@@ -799,7 +833,7 @@ function frame(now: number) {
     if (now < freezeUntil) {
       vclock += elapsed / (DT * 1000) * Math.min(rate, 2);
     } else {
-      if (frozen) { frozen = false; prev = snapshot(); }
+      if (frozen) { frozen = false; prev = snapshot(); hideGoalBanner(); }
       accumulator += elapsed * rate * slow;
       vclock += elapsed / (DT * 1000) * rate * slow;
       while (accumulator >= DT * 1000 && !match.finished) {

@@ -129,12 +129,126 @@ async function soundChecks(browser) {
   await page.context().close();
 }
 
+/** 元素上正在跑的动画数；以及 600 毫秒后是否全部结束、元素是终态。 */
+const running = (page, sel) => page.evaluate(q => {
+  const el = document.querySelector(q);
+  return el ? el.getAnimations().filter(a => a.playState === 'running').length : -1;
+}, sel);
+async function settled(page, sel) {
+  await page.waitForTimeout(650);
+  return page.evaluate(q => {
+    const el = document.querySelector(q);
+    if (!el) return { gone: true };
+    const cs = getComputedStyle(el);
+    return { anims: el.getAnimations().filter(a => a.playState === 'running').length, opacity: cs.opacity, transform: cs.transform };
+  }, sel);
+}
+const isFinal = (r, { transform = true } = {}) => r.gone || (r.anims === 0 && r.opacity === '1' &&
+  (!transform || r.transform === 'none' || r.transform === 'matrix(1, 0, 0, 1, 0, 0)'));
+
+async function motionRun(browser, reduced) {
+  const { page, errors } = await open(browser, { reduced });
+  const got = {};
+  const check = async (key, sel, trigger, opts) => {
+    await trigger();
+    await page.waitForTimeout(30);
+    got[key] = await running(page, sel);
+    const fin = await settled(page, sel);
+    assert(isFinal(fin, opts), `${key} 600 毫秒后不是终态：${JSON.stringify(fin)}`);
+  };
+  // 换页：主菜单 → 选队（友谊赛）
+  await check('换页', '#step-club', () => page.locator('#menu-friendly').click());
+  // 弹窗：卡组
+  await page.locator('[data-club="arsenal"]').first().tap();
+  await page.locator('#lineup-next').tap();
+  await check('弹窗', '#deck-dialog', () => page.evaluate(() => document.getElementById('deck-edit').click()));
+  await page.evaluate(() => document.getElementById('deck-close').click());
+  // 开赛 → 出牌飞卡
+  await page.locator('#start').tap();
+  await page.locator('[data-speed="4"]').click();
+  await adv(page, 20);
+  await page.evaluate(() => { window.game.match().state.sides[0].energy = 2000; });
+  await adv(page, 1);
+  const i = await page.evaluate(() => { const m = window.game.match(); return m.state.sides[0].hand.findIndex((id, k) => m.canPlay(0, k).ok && id !== 'tight_mark'); });
+  const v = await page.evaluate(() => { const c = window.game.camera().view; return { x: c.width / 2, y: c.top + 40 }; });
+  await page.locator('#hand .card').nth(i).tap();
+  await page.touchscreen.tap(v.x, v.y);
+  await page.waitForTimeout(30);
+  got['出牌飞卡'] = await page.evaluate(() => [...document.querySelectorAll('.fly-card')].reduce((n, e) => n + e.getAnimations().length, 0));
+  await page.waitForTimeout(650);
+  assert.equal(await page.locator('.fly-card').count(), 0, '飞卡结束后移除');
+  // 进球：比分弹跳 + 横幅
+  for (let k = 0; k < 2000 && !(await page.evaluate(() => window.game.frozen())); k++) {
+    if (await page.locator('#banner').isVisible()) await page.locator('#play').click();
+    await adv(page, 2);
+  }
+  assert(await page.evaluate(() => window.game.frozen()), '出现进球定格');
+  await page.waitForTimeout(30);
+  got['比分弹跳'] = await running(page, '#score');
+  got['进球横幅'] = await running(page, '#goal-banner');
+  assert(await page.locator('#goal-banner').isVisible(), '定格期间横幅可见');
+  assert.match(await page.locator('#goal-banner').textContent(), /进球！/);
+  const sc = await settled(page, '#score');
+  assert(isFinal(sc), `比分 600 毫秒后终态 ${JSON.stringify(sc)}`);
+  await page.screenshot({ path: path.join(out, reduced ? 'goal-reduced.png' : 'goal-banner.png') });
+  for (let k = 0; k < 400 && (await page.evaluate(() => window.game.frozen())); k++) await adv(page, 5);
+  await page.waitForTimeout(400);
+  assert.equal(await page.locator('#goal-banner').isVisible(), false, '定格结束横幅收起');
+  // 性能（dpr 1 这里只看不回退；dpr 2 在 c 里测）
+  await page.evaluate(() => window.game.finishNow());
+  await page.locator('#outro button:visible').first().click().catch(() => {});
+  // 经费滚动：新经营 → 开标准卡包
+  await page.reload();
+  await page.waitForFunction(() => window.game);
+  await page.locator('#menu-new').click();
+  await page.locator('#new-grid [data-club="arsenal"]').click();
+  await page.locator('#new-start').click();
+  await page.locator('#draw-skip').click();
+  await page.locator('#draw-go').click();
+  await page.waitForTimeout(700);
+  await page.locator('#hub-tabs [data-tab="packs"]').click();
+  await check('经费滚动', '#hub-money', () => page.locator('[data-buy-pack="standard"]').click());
+  const money = await page.evaluate(() => JSON.parse(localStorage.getItem('pf-career')).money);
+  const text = await page.locator('#hub-money').textContent();
+  assert(text.startsWith('经费'), text);
+  assert.deepEqual(errors, [], '无报错');
+  await page.context().close();
+  return { got, money, text };
+}
+
+async function motionChecks(browser) {
+  const normal = await motionRun(browser, false);
+  for (const [k, n] of Object.entries(normal.got)) assert(n > 0, `${k} 没有动画`);
+  ok('6a 换页、弹窗、出牌飞卡、比分弹跳、进球横幅、经费滚动都有动画，600 毫秒后终态', Object.entries(normal.got).map(([k, n]) => `${k}×${n}`).join(' '));
+  const reduced = await motionRun(browser, true);
+  for (const [k, n] of Object.entries(reduced.got)) assert.equal(n, 0, `减少动效时 ${k} 仍有动画`);
+  ok('6b 减少动效：同样操作没有动画，直接终态');
+  // c. dpr 2 绘制、两种屏幕尺寸
+  for (const viewport of [{ width: 1180, height: 820 }, { width: 844, height: 390 }]) {
+    const { page } = await open(browser, { viewport, dpr: 2 });
+    await toFriendly(page);
+    await adv(page, 300);
+    const r = await page.evaluate(() => {
+      const d = [...window.game.stats.drawMs].sort((a, b) => a - b);
+      const els = [...document.querySelectorAll('button, select, input')].filter(el => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden');
+      const rects = els.map(el => el.getBoundingClientRect());
+      return { median: d[d.length >> 1], minW: Math.min(...rects.map(x => x.width)), minH: Math.min(...rects.map(x => x.height)),
+        overflow: document.documentElement.scrollWidth > innerWidth };
+    });
+    assert(r.median < 2, `单帧绘制中位数 ${r.median}`);
+    assert(r.minW >= 44 && r.minH >= 44, `最小可点 ${r.minW}x${r.minH}`);
+    assert.equal(r.overflow, false);
+    ok(`6c ${viewport.width}×${viewport.height} dpr 2`, `绘制中位数 ${r.median.toFixed(2)} ms，最小可点 ${r.minW.toFixed(0)}×${r.minH.toFixed(0)}，无横向滚动`);
+    await page.context().close();
+  }
+}
+
 (async () => {
   const browser = await chromium.launch({ headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage', '--autoplay-policy=no-user-gesture-required'] });
   const only = process.env.ONLY;
   try {
     if (!only || only === 'sound') await soundChecks(browser);
-    if ((!only || only === 'motion') && typeof motionChecks === 'function') await motionChecks(browser);
+    if (!only || only === 'motion') await motionChecks(browser);
   } finally {
     await browser.close();
   }

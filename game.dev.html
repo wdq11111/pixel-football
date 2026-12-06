@@ -284,6 +284,23 @@
     .pack-stage { min-height: 150px; } .pack-slot .pcard, .reward-slot .pcard { --pc-w: 60px; } .event-card { width: 112px; height: 160px; }
     .menu-row button { min-height: 44px; }
   }
+  /* 第 7 步界面动效（规格 polish-v1.md E）：只动 transform / opacity。 */
+  .step:not([hidden]) { animation: stepIn .2s ease-out both; }
+  @keyframes stepIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  button { transition: transform .08s ease-out; }
+  button:active:not(:disabled) { transform: scale(.96); }
+  dialog[open] { animation: popIn .18s ease-out both; }
+  @keyframes popIn { from { opacity: 0; transform: scale(.94); } to { opacity: 1; transform: none; } }
+  .rank-arrow { display: inline-block; animation: arrowIn .4s .2s ease-out both; }
+  .rank-arrow.up { color: #8CD36B; } .rank-arrow.down { color: #F2836B; }
+  @keyframes arrowIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+  #hand .card:not(.poor) { box-shadow: 0 0 0 2px #FCEAA6, 0 0 8px #FCEAA699; }
+  #goal-banner { position: fixed; left: 50%; top: 64px; transform: translateX(-50%); z-index: 30; pointer-events: none;
+    background: #2D1D22; color: #FCEAA6; border: 2px solid #FCEAA6; border-radius: 8px; padding: 8px 18px; font-size: 20px; font-weight: 700; white-space: nowrap; }
+  .fly-card { position: fixed; z-index: 40; pointer-events: none; margin: 0; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
 </style>
 </head>
 <body>
@@ -304,6 +321,7 @@
 </header>
 <span id="slow" hidden>慢放</span>
 <p id="banner" hidden></p>
+<p id="goal-banner" role="status" hidden></p>
 <p id="toast" hidden></p>
 <div id="wheel" hidden></div>
 <div id="cardbar">

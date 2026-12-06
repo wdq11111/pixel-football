@@ -85,7 +85,8 @@ async function tabs(page, where, shots) {
     await page.locator('#draw-go').click();
     let c = await career(page);
     assert.equal(c.money, 13860);
-    assert.equal(await page.locator('#hub-money').textContent(), '经费 1.39 亿');
+    // 第 7 步：经费数字会滚动 600 毫秒，等它停下。
+    await page.waitForFunction(() => document.getElementById('hub-money').textContent === '经费 1.39 亿', null, { timeout: 3000, polling: 100 });
     assert.equal(c.season.level, 'normal');
     await clearPopups(page);
     await tabs(page, 'iPad', 'hub');

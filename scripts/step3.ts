@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { encodePng } from './png';
 import { buildPitch } from '../src/render/pitch';
 import type { Layer } from '../src/render/pitch';
-import { TRANSPARENT, rgb } from '../src/render/palette';
+import { TRANSPARENT, pal, rgb } from '../src/render/palette';
 
 export function layersToPng(layers: Layer[], scale = 1) {
   const { width, height } = layers[0];
@@ -25,4 +25,29 @@ if (command === 'sheets') {
   const { back, front } = buildPitch();
   console.log(`球场位图 ${back.width}×${back.height}，${(performance.now() - t).toFixed(0)} ms`);
   writeFileSync('reports/step3/pitch.png', layersToPng([back, front]));
+}
+
+// 小人动作表：每行一个「动作 × 朝向」，四套球衣各一块。
+import { SPRITE_H, SPRITE_W, actions, buildSheet } from '../src/render/sprites';
+import { slotColors } from '../src/render/kits';
+import type { KitName } from '../src/render/kits';
+if (command === 'sheets') {
+  const sheet = buildSheet();
+  const kitNames: KitName[] = ['blue', 'red', 'blueKeeper', 'redKeeper'];
+  const cols = 6, gap = 2, cw = SPRITE_W + gap, ch = SPRITE_H + gap;
+  const rows = actions.length * 8;
+  const width = kitNames.length * (cols * cw + 8), height = rows * ch;
+  const data = new Uint8Array(width * height).fill(pal('#37861C'));
+  kitNames.forEach((kit, ki) => {
+    const map = slotColors({ kit, skin: ki % 3, hair: ki });
+    actions.forEach((a, ai) => sheet[a].forEach((frames, d) => frames.forEach((fr, f) => {
+      const ox = ki * (cols * cw + 8) + f * cw, oy = (ai * 8 + d) * ch;
+      for (let y = 0; y < SPRITE_H; y++) for (let x = 0; x < SPRITE_W; x++) {
+        const s = fr.data[y * SPRITE_W + x];
+        if (s) data[(oy + y) * width + ox + x] = map[s];
+      }
+    })));
+  });
+  writeFileSync('reports/step3/sprites.png', layersToPng([{ width, height, ox: 0, oy: 0, data }], 3));
+  console.log(`动作表 ${actions.length} 动作 × 8 朝向，clipped=${actions.flatMap(a => sheet[a].flat()).reduce((s, f) => s + f.clipped, 0)}`);
 }

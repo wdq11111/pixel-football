@@ -10,11 +10,12 @@
   - 美术：`assets/pixel/`（65 张像素图 + `palette.json`，我核对：尺寸、48 色、无半透明均符合）、`tools/pixelizer.html`、`docs/art/`（提示词、验证记录、6 张对比图）。覆盖像素化步骤的 1–5、7；缺命令行脚本。
   - 原 1–7 队列项因此全部划掉；脚手架分支 `claude/project-thread-n0apfh` 已被用户的工程取代，不再合并。
 
+- 2026-12-06 引擎收尾：press-high 的 1.88 秒查明是 `reports/engine/batch.txt` 里一次机器停顿的偶发值，不是热点：本地同样 500 场最慢 ≤ 100ms（seed 1 只是预热），三次复跑无一场超 100ms，故不改引擎。新增 `tests/acceptance.test.ts`，把规格验收 3/4/5/7/8/9 写成会自动失败的断言（1/2/6 原本就在 sim.test.ts），`npm test` 16 项全过，约 108 秒。
+
 ## 下一步（按顺序，从上往下取）
-1. **引擎收尾核对**（小）：`press-high` 单场最慢 1.88 秒，离验收线（2 秒）很近，在 CI 上可能超；profile 一下热点，把最慢场压到 1 秒内。另把规格验收 1–10 逐条写成 `tests/` 里的断言（现在批量统计只在 `npm run batch` 里看，没有自动失败）。
-2. **像素化脚本补齐**：包里只有 `tools/pixelizer.html`，没有命令行脚本。写 `scripts/pixelize.ts`，与 html 同算法，跑 `assets/raw/` 应得到与 `assets/pixel/` 逐字节相同的结果（做成测试，验证 html 与脚本一致）。
-3. **等 Opus 出规格**：第 2 步「实时指挥 + 战术卡」（规格待写）。写好后再拆任务。
-4. **用户待办**：iPad 实机打开 `viewer.html` 和 `tools/pixelizer.html`，确认可用（规格验收 10 / 像素化验收 6）。
+1. **像素化脚本补齐**：包里只有 `tools/pixelizer.html`，没有命令行脚本。写 `scripts/pixelize.ts`，与 html 同算法，跑 `assets/raw/` 应得到与 `assets/pixel/` 逐字节相同的结果（做成测试，验证 html 与脚本一致）。
+2. **等 Opus 出规格**：第 2 步「实时指挥 + 战术卡」（规格待写）。写好后再拆任务。
+3. **用户待办**：iPad 实机打开 `viewer.html` 和 `tools/pixelizer.html`，确认可用（规格验收 10 / 像素化验收 6）。
 
 ## 遇到的问题
 - 无

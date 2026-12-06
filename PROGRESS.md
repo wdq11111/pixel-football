@@ -14,8 +14,20 @@
 - 2026-12-06 像素化脚本：`scripts/pixelize.ts`（+ `scripts/png.ts`）。算法直接从 `tools/pixelizer.html` 取出执行，所以与网页同一份；`npm run pixelize` 输出 65 张 PNG + palette.json，与 `assets/pixel/` 66 个文件逐字节一致（PNG 编码复刻成 pngjs 的滤波规则 + zlib level1/Z_RLE，已核对）。`tests/pixelize.test.ts` 自动验证。
 
 ## 下一步（按顺序，从上往下取）
-1. **等 Opus 出规格**：第 2 步「实时指挥 + 战术卡」（规格待写）。写好后再拆任务。
-2. **用户待办**：iPad 实机打开 `viewer.html` 和 `tools/pixelizer.html`，确认可用（规格验收 10 / 像素化验收 6）。
+第 2 步「实时指挥 + 战术卡」，规格：`docs/specs/command-cards-v1.md`（2026-12-06 写好）。每项做完：跑对应测试 → 提交推送 → 在这里划掉。
+1. **2.1 引擎加成键（上）+ 金标准**：先存 `tests/golden-engine.json`（验收 1），再加 line / width / mentality / drain / passLength / longShot / counter，配单元测试。
+2. **2.2 引擎加成键（下）+ 一次性触发**：wide / trap / beatTrap / keeper / secondBall / stall / fullbacks / falseNine / halfSpace / setPlay，`Modifier.trigger`；验收 1 仍通过。
+3. **2.3 卡牌数据**：`src/sim/cards.ts` 24 张卡 + 校验测试（字段、费用、插图文件存在）。
+4. **2.4 比赛层**：`src/sim/match.ts`（能量、手牌循环、出牌三种类型、互斥、紧逼核心、指令/战术/换人限制、事件、hashMatch、重放）；验收 2–6、8。
+5. **2.5 卡牌 A/B**：`tests/cards.test.ts` + `npm run batch -- cards`，调卡牌数值直到 24 张达标；验收 7。
+6. **2.6 教练 AI**：`src/sim/coach.ts`；验收 9–11、13。
+7. **2.7 观察器（上）**：赛前选难度和卡组、能量条、手牌插图、拖卡/点卡出牌。
+8. **2.8 观察器（下）**：指令轮盘与冷却、战术冷却、换人 n/5、中场自动暂停、关键时刻放慢；扩充 `tests/viewer-check.cjs`；验收 12、14。
+9. **2.9 收尾**：更新 `docs/engine-README.md` 接口说明、`reports/step2/` 报告，逐条对照验收。
+- **用户待办**：iPad 实机打开 `viewer.html` 和 `tools/pixelizer.html`，确认可用（引擎验收 10 / 像素化验收 6）；第 2 步完成后再试玩出牌和指令。
+
+## 自定决定（用户不在期间，Claude 自行决定，可改）
+- 2026-12-06 第 2 步规格里需求没写清的数值和规则都由 Claude 定，规格中标【自定】：「30 秒」按现实秒（600 tick）；能量 10 点上限、每 10 秒回 1 点、开场 4 点；卡组 8 张、手牌 4 张循环；同组卡互斥；指令每人 20 秒冷却、每队同时最多 3 人；战术字段 10 秒冷却；换人最多 5 次；「专注防守」用已有的坚守位置 + 低位防守卡覆盖，不另做。未改动需求文档里已确认的 15 项决定。
 
 ## 遇到的问题
 - 无

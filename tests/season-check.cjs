@@ -9,6 +9,7 @@ const { clubById, defaultLineup } = require('../src/data/index.ts');
 const { teamSetup } = require('../src/sim/roster.ts');
 const { aiLineup, seasonClubs } = require('../src/sim/campaign.ts');
 const { leagueDraw, fixtureSeed, currentRound } = require('../src/sim/season.ts');
+const { careerTeam } = require('../src/sim/career.ts');
 
 const out = path.resolve('reports/step5');
 fs.mkdirSync(out, { recursive: true });
@@ -58,7 +59,20 @@ async function closeRound(page) {
     stage: document.querySelector('#season-dialog .stage-msg')?.textContent ?? '',
   }));
   await page.locator('#season-dialog-actions button').last().click();
+  await clearPopups(page);
   return info;
+}
+/** 第 6 步起：本轮比分后可能弹出三选一和事件卡，主页可能有伤停阻塞——都按最省事的方式处理掉。 */
+async function clearPopups(page) {
+  for (let i = 0; i < 6; i++) {
+    await page.waitForTimeout(50);
+    const title = await page.evaluate(() => document.querySelector('#season-dialog[open]') ? document.getElementById('season-dialog-title').textContent : '');
+    if (title.includes('三选一')) await page.locator('#reward-skip').click();
+    else if (title === '事件卡') await page.locator('#season-dialog-actions button:not([disabled])').first().click();
+    else break;
+  }
+  for (const id of ['#hub-reward', '#hub-event']) if (await page.locator(id).count()) { await page.locator(id).click(); await clearPopups(page); }
+  if (await page.locator('#hub-autofix').count()) await page.locator('#hub-autofix').click();
 }
 
 /** 等后台模拟停下；途中弹出的本轮比分都关掉。 */
@@ -122,8 +136,11 @@ async function settle(page) {
     const opts = await page.evaluate(() => JSON.parse(JSON.stringify(window.game.match().options)));
     assert.equal(opts.seed, fixtureSeed(s0, fx));
     const oppId = fx.home === 'arsenal' ? fx.away : fx.home;
-    assert.deepEqual(opts.teams, JSON.parse(JSON.stringify([
-      teamSetup(clubById('arsenal').squad, defaultLineup(clubById('arsenal'))), teamSetup(clubById(oppId).squad, aiLineup(oppId))])));
+    // 第 6 步起比赛用经营档阵容（带开场体能）；新经营的阵容 = 默认阵容。
+    const car = await page.evaluate(() => JSON.parse(JSON.stringify(window.game.seasonUI().career())));
+    assert.deepEqual(car.lineup, JSON.parse(JSON.stringify(defaultLineup(clubById('arsenal')))));
+    assert.deepEqual(opts.teams, JSON.parse(JSON.stringify([careerTeam(car, 'arsenal').setup, careerTeam(car, oppId).setup])));
+    assert.deepEqual(opts.teams[1], JSON.parse(JSON.stringify(teamSetup(clubById(oppId).squad, aiLineup(oppId)))));
     assert.equal(opts.coaches[1], 'normal');
     await page.screenshot({ path: path.join(out, 'prematch.png') });
     await page.locator('#prematch-start').click();
@@ -163,6 +180,7 @@ async function settle(page) {
     // e. 自动模拟推进到联赛阶段结束
     let stageMsg = '';
     for (let guard = 0; guard < 12 && (currentRound(await season(page)) ?? 99) <= 8; guard++) {
+      await clearPopups(page);
       await page.locator('#hub-auto').click();
       const info = await closeRound(page);
       assert.equal(info.rows, 18);
@@ -183,6 +201,7 @@ async function settle(page) {
     const sK = await season(page);
     const mine = sK.fixtures.find(f => f.round === currentRound(sK) && !f.result && (f.home === 'arsenal' || f.away === 'arsenal'));
     if (mine) {
+      await clearPopups(page);
       await page.locator('#hub-play').click();
       await page.evaluate(() => window.advanceGame(2));
       await page.locator('#prematch-start').click();
@@ -217,6 +236,7 @@ async function settle(page) {
     await sizesOk(page, '抽签页 手机');
     await page.screenshot({ path: path.join(out, 'phone-draw.png') });
     await page.locator('#draw-go').click();
+    await clearPopups(page);
     await sizesOk(page, '赛季主页 手机');
     await page.screenshot({ path: path.join(out, 'phone-hub.png') });
     await page.locator('#hub-auto').click();

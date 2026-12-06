@@ -258,7 +258,8 @@ export function importCareer(text: string): Career | null {
   if (!isObj(x) || x.game !== 'pixel-football' || x.kind !== 'career' || x.version !== 1) return null;
   return deserializeCareer(JSON.stringify(x.career));
 }
-export const exportName = (c: Career) => `pixel-football-${clubById(c.club)!.short}-第${c.seasonNo}季.json`;
+/** 文件名只用 ASCII：Chromium 会忽略含中文的 download 文件名（实测变成 "download"）。 */
+export const exportName = (c: Career) => `pixel-football-${c.club}-s${c.seasonNo}.json`;
 
 /** 经营里的随机种子（A 节）。 */
 export const careerSeed = (c: Career, purpose: string) => mix(c.seed, `${c.seasonNo}:${purpose}`);

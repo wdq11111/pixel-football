@@ -157,7 +157,7 @@
 - `localStorage` 键 `pf-career`，内容是经营档 JSON（`version: 1`，含第 5 步 `Season`）。每记录一场、每次买卖/开包/选奖励/处理事件都写一次。
 - 读档校验版本、结构、所有球员 id 存在、归属合法；不合法当作没有存档（不报错卡死）。
 - 第 5 步旧档 `pf-season` 存在且 `pf-career` 不存在时，自动升级：用旧赛季 + 该队默认名单、首季初始经费、默认收藏建一个经营档（已赛场次不补发奖金），然后删除 `pf-season`。
-- **导出**：主菜单「导出存档」下载 `pixel-football-<球队简称>-第N季.json`，内容 `{ "game": "pixel-football", "kind": "career", "version": 1, "career": {…} }`。
+- **导出**：主菜单「导出存档」下载 `pixel-football-<球队 id>-s<N>.json`（【自定】只用 ASCII：Chromium 会把含中文的文件名换成 "download"），内容 `{ "game": "pixel-football", "kind": "career", "version": 1, "career": {…} }`。
 - **导入**：主菜单「导入存档」选文件 → 校验通过后覆盖本地档（先确认「会覆盖当前存档」）→ 进入赛季主页；不合法时提示「存档文件无效」，本地档不变。
 - 理由：需求「浏览器本地自动存档，可导出、导入存档文件，换设备也能接着玩」。用明文 JSON 方便排查。
 

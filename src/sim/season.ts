@@ -271,3 +271,216 @@ export function simulateGame(seed: number, setups: readonly [TeamSetup, TeamSetu
   while (sim.state.phase !== 'finished') sim.step();
   return { result: resultFromState(sim.state, ids, 0, pens), hash: hashState(sim.state) };
 }
+
+// ———————————————————————— 赛季（D、E3、E4） ————————————————————————
+
+export type Stage = 'league' | 'playoff' | 'r16' | 'qf' | 'sf' | 'final';
+export type SeasonLevel = 'easy' | 'normal' | 'hard';
+export const ROUNDS = 17;
+export const stageOf = (round: number): Stage =>
+  round <= 8 ? 'league' : round <= 10 ? 'playoff' : round <= 12 ? 'r16' : round <= 14 ? 'qf' : round <= 16 ? 'sf' : 'final';
+export const stageName: Record<Stage, string> = { league: '联赛阶段', playoff: '附加赛', r16: '16 强', qf: '8 强', sf: '半决赛', final: '决赛' };
+/** 轮次名：「联赛阶段第 3 轮」「16 强 第二回合」「决赛」。 */
+export function roundName(round: number): string {
+  const st = stageOf(round);
+  if (st === 'league') return `联赛阶段第 ${round} 轮`;
+  if (st === 'final') return '决赛';
+  return `${stageName[st]} ${round % 2 === 1 ? '第一回合' : '第二回合'}`;
+}
+const firstRound: Record<Exclude<Stage, 'league'>, number> = { playoff: 9, r16: 11, qf: 13, sf: 15, final: 17 };
+
+export interface Fixture { id: string; round: number; home: string; away: string; tie?: string; result?: Result }
+/** 淘汰赛一对：hi = 联赛排名靠前的一方（第二回合主场），lo = 另一方。 */
+export interface Tie { id: string; stage: Exclude<Stage, 'league'>; slot: number; hi: string; lo: string; winner?: string }
+export interface Season {
+  version: 1; seed: number; club: string; level: SeasonLevel;
+  fixtures: Fixture[]; ties: Tie[];
+  /** 联赛阶段最终排名（第 8 轮后）。 */
+  league?: string[];
+  /** 16 强第 k 场：hi = 联赛前 8 的球队，from = 附加赛第几对的胜者（第 8 轮后抽签）。 */
+  r16?: { hi: string; from: number }[];
+  champion?: string;
+}
+
+/** 赛季要用到的球队信息（由调用方从 src/data 传入，测试可替换）。 */
+export interface SeasonClub { id: string; tier: number; country: string }
+
+export function newSeason(clubsIn: readonly SeasonClub[], seed: number, club: string, level: SeasonLevel): Season {
+  const draw = leagueDraw(clubsIn.map(c => ({ id: c.id, pot: c.tier, country: c.country })), seed);
+  return {
+    version: 1, seed: seed >>> 0, club, level, ties: [],
+    fixtures: draw.map(g => ({ id: `L-${g.home}-${g.away}`, round: g.round, home: g.home, away: g.away })),
+  };
+}
+
+export const fixtureSeed = (s: Season, f: Fixture) => mix(s.seed, f.id);
+export function currentRound(s: Season): number | null {
+  let r: number | null = null;
+  for (const f of s.fixtures) if (!f.result && (r === null || f.round < r)) r = f.round;
+  return r;
+}
+export const pending = (s: Season) => { const r = currentRound(s); return s.fixtures.filter(f => f.round === r && !f.result); };
+export const playerFixture = (s: Season) => pending(s).find(f => f.home === s.club || f.away === s.club) ?? null;
+export const leagueFixtures = (s: Season) => s.fixtures.filter(f => f.round <= 8);
+export const tieById = (s: Season, id: string) => s.ties.find(t => t.id === id);
+export const clubRank = (clubsIn: readonly SeasonClub[]) => {
+  const order = [...clubsIn].sort((a, b) => a.tier - b.tier || clubsIn.indexOf(a) - clubsIn.indexOf(b)).map(c => c.id);
+  return (id: string) => order.indexOf(id);
+};
+export const table = (s: Season, clubsIn: readonly SeasonClub[]) =>
+  standings(clubsIn.map(c => c.id), leagueFixtures(s), clubRank(clubsIn));
+
+/** 一对淘汰赛两回合（决赛一场）的总比分 [hi, lo] 与点球。 */
+export function aggregate(s: Season, tie: Tie) {
+  const legs = s.fixtures.filter(f => f.tie === tie.id);
+  const total: [number, number] = [0, 0];
+  let pens: [number, number] | null = null;
+  for (const f of legs) {
+    if (!f.result) continue;
+    const hiHome = f.home === tie.hi;
+    total[0] += f.result.score[hiHome ? 0 : 1];
+    total[1] += f.result.score[hiHome ? 1 : 0];
+    if (f.result.pens) {
+      const p = shootoutScore(f.result.pens);
+      pens = hiHome ? p : [p[1], p[0]];
+    }
+  }
+  return { legs, total, pens, done: legs.length > 0 && legs.every(f => f.result) };
+}
+
+/** 这场打完后是否要点球（D3）：决赛打平，或第二回合后总比分平。 */
+export function needsPens(s: Season, f: Fixture): (score: [number, number]) => boolean {
+  const tie = f.tie ? tieById(s, f.tie) : undefined;
+  if (!tie) return () => false;
+  if (tie.stage === 'final') return score => score[0] === score[1];
+  const first = s.fixtures.find(x => x.tie === tie.id && x.id !== f.id);
+  if (!first || f.round < first.round || !first.result) return () => false;
+  return score => {
+    const g = (club: string) => (first.home === club ? first.result!.score[0] : first.result!.score[1])
+      + (f.home === club ? score[0] : score[1]);
+    return g(tie.hi) === g(tie.lo);
+  };
+}
+
+function addTie(s: Season, stage: Tie['stage'], slot: number, x: string, y: string) {
+  const league = s.league!;
+  const [hi, lo] = league.indexOf(x) < league.indexOf(y) ? [x, y] : [y, x];
+  const id = `${stage}${slot}`;
+  s.ties.push({ id, stage, slot, hi, lo });
+  const r = firstRound[stage];
+  if (stage === 'final') s.fixtures.push({ id: `${id}`, round: r, home: hi, away: lo, tie: id });
+  else s.fixtures.push(
+    { id: `${id}-1`, round: r, home: lo, away: hi, tie: id },
+    { id: `${id}-2`, round: r + 1, home: hi, away: lo, tie: id });
+}
+const winnerOf = (s: Season, stage: Tie['stage'], slot: number) => s.ties.find(t => t.stage === stage && t.slot === slot)!.winner!;
+
+/** 一轮全部赛完后推进（E3）：决出晋级、生成下一阶段对阵，必要时抽签。 */
+function advance(s: Season, clubsIn: readonly SeasonClub[]) {
+  for (;;) {
+    const done = s.fixtures.filter(f => f.result).reduce((m, f) => Math.max(m, f.round), 0);
+    if (currentRound(s) !== null || s.champion) return;
+    // 决出已完成的淘汰赛对。
+    for (const t of s.ties) if (!t.winner) {
+      const a = aggregate(s, t);
+      if (!a.done) continue;
+      const [x, y] = a.pens && a.total[0] === a.total[1] ? a.pens : a.total;
+      t.winner = x > y ? t.hi : t.lo;
+    }
+    const rng = rngOf(mix(s.seed, `ko-${done}`));
+    if (done === 8) {
+      s.league = table(s, clubsIn).map(r => r.id);
+      const at = (pos: number) => s.league![pos - 1];
+      // 附加赛（D1）：组 k = [9+2k, 10+2k] 对 [24−2k, 23−2k]，组内谁对谁抽签；第 k 组占第 2k、2k+1 对。
+      for (let k = 0; k < 4; k++) {
+        const hi = [at(9 + 2 * k), at(10 + 2 * k)];
+        const lo = shuffle([at(23 - 2 * k), at(24 - 2 * k)], rng);
+        addTie(s, 'playoff', 2 * k, hi[0], lo[0]);
+        addTie(s, 'playoff', 2 * k + 1, hi[1], lo[1]);
+      }
+      // 16 强（D2）：前 8 名每组两队抽上/下半区，附加赛对应组的两对抽给它们。
+      // 半区内顺序 [1/2 组, 7/8 组, 3/4 组, 5/6 组]；1/2 组对附加赛第 3 组（15/16 对 17/18），依此类推。
+      const order = [0, 3, 1, 2];
+      const halves: { hi: string; from: number }[][] = [[], []];
+      for (const g of order) {
+        const tops = shuffle([at(1 + 2 * g), at(2 + 2 * g)], rng);
+        const po = 3 - g;
+        const froms = shuffle([2 * po, 2 * po + 1], rng);
+        halves[0].push({ hi: tops[0], from: froms[0] });
+        halves[1].push({ hi: tops[1], from: froms[1] });
+      }
+      s.r16 = [...halves[0], ...halves[1]];
+    } else if (done === 10) {
+      s.r16!.forEach((m, k) => addTie(s, 'r16', k, m.hi, winnerOf(s, 'playoff', m.from)));
+    } else if (done === 12) {
+      for (let k = 0; k < 4; k++) addTie(s, 'qf', k, winnerOf(s, 'r16', 2 * k), winnerOf(s, 'r16', 2 * k + 1));
+    } else if (done === 14) {
+      for (let k = 0; k < 2; k++) addTie(s, 'sf', k, winnerOf(s, 'qf', 2 * k), winnerOf(s, 'qf', 2 * k + 1));
+    } else if (done === 16) {
+      addTie(s, 'final', 0, winnerOf(s, 'sf', 0), winnerOf(s, 'sf', 1));
+    } else if (done === 17) {
+      s.champion = winnerOf(s, 'final', 0);
+      return;
+    } else return;
+  }
+}
+
+/** 记录一场结果并推进赛季。 */
+export function record(s: Season, clubsIn: readonly SeasonClub[], fixtureId: string, result: Result) {
+  const f = s.fixtures.find(x => x.id === fixtureId);
+  if (!f) throw new RangeError(`没有这场比赛：${fixtureId}`);
+  if (f.result) throw new RangeError(`已经赛过：${fixtureId}`);
+  if (f.round !== currentRound(s)) throw new RangeError(`不是当前轮次：${fixtureId}`);
+  f.result = result;
+  advance(s, clubsIn);
+}
+
+/** 玩家的赛季成绩；还没结束（仍在比赛中）返回 null。 */
+export function playerOutcome(s: Season): string | null {
+  if (s.champion === s.club) return '冠军';
+  const lost = [...s.ties].reverse().find(t => t.winner && t.winner !== s.club && (t.hi === s.club || t.lo === s.club));
+  if (lost) return lost.stage === 'final' ? '亚军' : `${stageName[lost.stage]}出局`;
+  if (s.league) {
+    const pos = s.league.indexOf(s.club) + 1;
+    if (pos > 24) return `联赛阶段第 ${pos} 名出局`;
+  }
+  return null;
+}
+
+// —— 存档（E4） ——
+export const serializeSeason = (s: Season) => JSON.stringify(s);
+const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v);
+const isStr = (v: unknown): v is string => typeof v === 'string' && v.length > 0;
+const isPair = (v: unknown) => Array.isArray(v) && v.length === 2 && v.every(x => isInt(x) && x >= 0);
+function validResult(r: unknown): boolean {
+  if (r === undefined) return true;
+  if (!r || typeof r !== 'object') return false;
+  const x = r as Result;
+  if (!isPair(x.score) || !isPair(x.yellows) || !isPair(x.reds)) return false;
+  if (!Array.isArray(x.scorers) || x.scorers.length !== 2 || !x.scorers.every(a => Array.isArray(a) && a.every(v => typeof v === 'string'))) return false;
+  if (x.pens !== undefined && !(x.pens && (x.pens.first === 0 || x.pens.first === 1) && Array.isArray(x.pens.kicks)
+    && x.pens.kicks.length === 2 && x.pens.kicks.every(k => Array.isArray(k) && k.every(b => typeof b === 'boolean')))) return false;
+  return true;
+}
+/** 读档：版本、结构不对就返回 null（不抛错）。 */
+export function deserializeSeason(text: string | null, clubIds: readonly string[]): Season | null {
+  if (!text) return null;
+  let s: Season;
+  try { s = JSON.parse(text) as Season; } catch { return null; }
+  if (!s || typeof s !== 'object' || s.version !== 1 || !isInt(s.seed) || !clubIds.includes(s.club)) return null;
+  if (!['easy', 'normal', 'hard'].includes(s.level) || !Array.isArray(s.fixtures) || !Array.isArray(s.ties)) return null;
+  for (const f of s.fixtures) {
+    if (!f || !isStr(f.id) || !isInt(f.round) || f.round < 1 || f.round > ROUNDS) return null;
+    if (!clubIds.includes(f.home) || !clubIds.includes(f.away) || !validResult(f.result)) return null;
+    if (f.tie !== undefined && !isStr(f.tie)) return null;
+  }
+  if (s.fixtures.filter(f => f.round <= 8).length !== 144) return null;
+  for (const t of s.ties) {
+    if (!t || !isStr(t.id) || !clubIds.includes(t.hi) || !clubIds.includes(t.lo) || !isInt(t.slot)) return null;
+    if (t.winner !== undefined && t.winner !== t.hi && t.winner !== t.lo) return null;
+  }
+  if (s.league !== undefined && !(Array.isArray(s.league) && s.league.length === clubIds.length)) return null;
+  if (s.r16 !== undefined && !(Array.isArray(s.r16) && s.r16.length === 8)) return null;
+  if (s.champion !== undefined && !clubIds.includes(s.champion)) return null;
+  return s;
+}

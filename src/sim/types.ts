@@ -18,8 +18,14 @@ export type Attributes = Record<Attribute, number>;
 export type Mean = number | Partial<Attributes>;
 export type Role = 'GK' | 'DF' | 'DM' | 'MF' | 'AM' | 'FW';
 export type Instruction = 'forward_run' | 'drop_deep' | 'man_mark' | 'hold_position';
-export type Effects = Partial<Record<Attribute | 'pressing', number>>;
-export interface Modifier { id: string; durationTicks: number; effects: Effects }
+// 战术加成键（规格 command-cards-v1.md E 节）。全部可选，同队相加；为 0 时引擎行为与 v1 一致。
+export const tacticEffects = [
+  'pressing', 'line', 'width', 'mentality', 'drain', 'passLength', 'longShot', 'counter', 'wide',
+  'trap', 'beatTrap', 'keeper', 'secondBall', 'stall', 'fullbacks', 'falseNine', 'halfSpace', 'setPlay', 'cross',
+] as const;
+export type TacticEffect = typeof tacticEffects[number];
+export type Effects = Partial<Record<Attribute | TacticEffect, number>>;
+export interface Modifier { id: string; durationTicks: number; effects: Effects; trigger?: RestartKind[] }
 type TacticKey = Exclude<keyof Tactics, 'formation'>;
 type TacticEdit = {
   [K in TacticKey]: { type: 'setTactic'; field: K; value: Tactics[K] }
@@ -69,4 +75,4 @@ export interface State {
   entry: RestartKind | null; gainTick: number; controlTeam: Team | null;
   opens: Team; nextDuel: number;
 }
-export interface ActiveModifier extends Modifier { expires: number }
+export interface ActiveModifier extends Modifier { expires: number; armed?: boolean }

@@ -2,10 +2,10 @@ import {
   BAR, DT, POST, X, Y, clamp, defaults, direction, formations, generateTeam,
   length, opponent, random, shape, square, totals,
 } from './model';
-import { attributes } from './types';
+import { attributes, tacticEffects } from './types';
 import type {
   Attribute, Command, Effects, EventType, Level, MatchEvent, Options, Player,
-  RestartKind, State, Team,
+  RestartKind, State, Team, TacticEffect,
 } from './types';
 export { DT, X, Y, POST, direction, formations, generateTeam, hashState } from './model';
 export type * from './types';
@@ -17,7 +17,8 @@ const validTactic = {
   width: ['narrow', 'normal', 'wide'], mentality: [-2, -1, 0, 1, 2],
   style: ['possession', 'counter', 'direct'],
 };
-const effectKeys = [...attributes, 'pressing'] as const;
+const effectKeys = [...attributes, ...tacticEffects] as const;
+const restartKinds: RestartKind[] = ['kickoff', 'throw_in', 'goal_kick', 'corner', 'free_kick', 'indirect_free_kick'];
 const GRAVITY = 9.81;
 const FRICTION = 3.5;
 const fatigue = (p: Player) => 0.78 + 0.22 * Math.min(1, p.energy * 2);
@@ -94,7 +95,31 @@ export class Simulation {
   }
 
   private rating(p: Player, key: Attribute) {
-    return clamp(p.attributes[key] + (this.state.bonuses[p.team][key] ?? 0), 0, 99);
+    const s = this.state;
+    const counter = s.bonuses[p.team].counter;
+    // counter：抢回球后 85 + 60·counter tick 内全队冲刺（pace/acceleration +12·counter）。
+    const burst = counter && (key === 'pace' || key === 'acceleration') && s.controlTeam === p.team &&
+      s.tick - s.gainTick < 85 + 60 * counter ? 12 * counter : 0;
+    return clamp(p.attributes[key] + (s.bonuses[p.team][key] ?? 0) + burst, 0, 99);
+  }
+
+  private bonus(team: Team, key: TacticEffect) {
+    return this.state.bonuses[team][key] ?? 0;
+  }
+
+  private mentality(team: Team) {
+    return clamp(this.state.tactics[team].mentality + this.bonus(team, 'mentality'), -3, 3);
+  }
+
+  private trigger(team: Team, kind: RestartKind) {
+    const s = this.state;
+    let changed = false;
+    for (const m of s.modifiers[team]) if (m.armed && m.trigger!.includes(kind)) {
+      m.armed = false;
+      m.expires = s.tick + m.durationTicks;
+      changed = true;
+    }
+    if (changed) this.refresh(team);
   }
 
   private press(team: Team) {
@@ -104,7 +129,8 @@ export class Simulation {
 
   private refresh(team: Team) {
     const merged: Effects = {};
-    for (const { effects } of this.state.modifiers[team]) {
+    for (const { effects, armed } of this.state.modifiers[team]) {
+      if (armed) continue;
       for (const key of effectKeys) if (effects[key] !== undefined) {
         merged[key] = (merged[key] ?? 0) + effects[key]!;
       }
@@ -159,11 +185,15 @@ export class Simulation {
             m.durationTicks <= 0 || m.durationTicks > Number.MAX_SAFE_INTEGER - s.tick || !m.effects ||
             Object.keys(m.effects).some(key => !effectKeys.includes(key as typeof effectKeys[number])) ||
             effectKeys.some(key => m.effects[key] !== undefined &&
-              (!Number.isFinite(m.effects[key]) || Math.abs(m.effects[key]!) > 99))) return false;
+              (!Number.isFinite(m.effects[key]) || Math.abs(m.effects[key]!) > 99)) ||
+            (m.trigger !== undefined && (!Array.isArray(m.trigger) || !m.trigger.length ||
+              m.trigger.some(kind => !restartKinds.includes(kind))))) return false;
         const effects: Effects = {};
         for (const key of effectKeys) if (m.effects[key] !== undefined) effects[key] = m.effects[key];
         s.modifiers[team] = s.modifiers[team].filter(active => active.id !== m.id);
-        s.modifiers[team].push({ id: m.id, durationTicks: m.durationTicks, effects, expires: s.tick + m.durationTicks });
+        s.modifiers[team].push(m.trigger
+          ? { id: m.id, durationTicks: m.durationTicks, effects, trigger: [...m.trigger], expires: -1, armed: true }
+          : { id: m.id, durationTicks: m.durationTicks, effects, expires: s.tick + m.durationTicks });
         this.refresh(team);
         return true;
       }
@@ -186,7 +216,8 @@ export class Simulation {
     const s = this.state;
     this.finishPass(-1);
     Object.assign(s.ball, { x, y, z: 0, vx: 0, vy: 0, vz: 0, owner: -1, availableAt: 0, flight: null });
-    s.restart = { kind, team, x, y, at: s.tick + delay };
+    const stall = kind === 'kickoff' ? 0 : this.bonus(team, 'stall');
+    s.restart = { kind, team, x, y, at: s.tick + (stall ? delay + Math.floor(40 * stall) : delay) };
     s.controlTeam = null;
     s.entry = null;
     this.emit(kind, { team, x, y });
@@ -252,17 +283,31 @@ export class Simulation {
     const bx = b.x * d;
     const own = s.controlTeam === team;
     const anchor = shape[t.formation][p.slot];
-    let x = (anchor.x + bx * (p.role === 'DF' ? 0.32 : 0.47) + t.mentality * 2) * d;
-    let y = anchor.y * d * (t.width === 'wide' ? 1.19 : t.width === 'narrow' ? 0.74 : 1)
+    const bonus = (key: TacticEffect) => this.bonus(team, key);
+    let x = (anchor.x + bx * (p.role === 'DF' ? 0.32 : 0.47) + this.mentality(team) * 2) * d;
+    let y = anchor.y * d * ((t.width === 'wide' ? 1.19 : t.width === 'narrow' ? 0.74 : 1) + bonus('width'))
       * (own ? 1 : 0.84) + b.y * 0.27;
 
     if (p.role === 'GK') {
-      x = (-49 + clamp((bx + X) / 24, 0, 2.5)) * d;
+      x = (-49 + clamp((bx + X) / 24, 0, 2.5) + 5 * bonus('keeper')) * d;
       y = clamp(b.y * 3.5 / Math.max(6, bx + X), -4.8, 4.8);
     } else if (p.role === 'DF') {
-      x += (level[t.defensiveLine] - 1) * 7 * d;
+      x += ((level[t.defensiveLine] - 1) * 7 + bonus('line')) * d;
     } else if (own && (p.role === 'FW' || p.role === 'AM')) {
       x += clamp(7 + bx * 0.24 + (t.style === 'possession' ? 0 : 4), 1, 23) * d;
+    }
+    if (p.role === 'DM' && bonus('line')) x += bonus('line') * 0.5 * d;
+    if (own) {
+      const fullbacks = bonus('fullbacks');
+      const falseNine = bonus('falseNine');
+      const halfSpace = bonus('halfSpace');
+      if (fullbacks && p.role === 'DF' && Math.abs(anchor.y) >= 14) x += 14 * fullbacks * d;
+      if (falseNine && p.role === 'FW') x -= 10 * falseNine * d;
+      if (falseNine && (p.role === 'AM' || p.role === 'MF')) x += 4 * falseNine * d;
+      if (halfSpace && (p.role === 'MF' || p.role === 'AM' || p.role === 'DM')) {
+        x += 6 * halfSpace * d;
+        y += ((anchor.y * d >= 0 ? 13 : -13) - y) * 0.5 * clamp(halfSpace, 0, 1);
+      }
     }
 
     if (s.restart) {
@@ -275,7 +320,7 @@ export class Simulation {
       }
     } else if (owner === p) {
       x = s.entry ? b.x : 45 * d;
-      y = s.entry ? b.y : p.y * (t.style === 'possession' ? 0.88 : 0.66);
+      y = s.entry ? b.y : p.y * (t.style === 'possession' ? 0.88 : 0.66) * (1 + 0.5 * bonus('wide'));
     } else if (!owner && (this.first[team] === p.id || b.flight?.to === p.id) &&
         (p.role !== 'GK' || bx < -34)) {
       const aimed = b.flight?.to === p.id;
@@ -321,8 +366,9 @@ export class Simulation {
     const close = p.id === this.first[p.team] || p.id === this.second[p.team];
     const urgent = (p.id === s.ball.owner || p.id === s.ball.flight?.to ||
       (close && (s.controlTeam !== p.team || s.ball.owner < 0)));
+    const loose = this.bonus(p.team, 'secondBall');
     const speed = (3.8 + this.rating(p, 'pace') * 0.062) * fatigue(p) *
-      (urgent ? 0.86 + pressing * 0.07 : 0.67);
+      (urgent ? 0.86 + pressing * 0.07 : 0.67) * (loose && close && s.ball.owner < 0 ? 1 + 0.06 * loose : 1);
     const desired = Math.min(speed, dist * 2.8);
     const ratio = dist > 0 ? desired / dist : 0;
     const ax = dx * ratio - p.vx;
@@ -339,7 +385,7 @@ export class Simulation {
     p.y = y;
     const stats = s.totals[p.team];
     const fuel = (traveled * (0.00028 + desired / speed * 0.00013) + DT * pressing * 0.00030)
-      * (1.25 - this.rating(p, 'stamina') * 0.005);
+      * (1.25 - this.rating(p, 'stamina') * 0.005) * (1 + this.bonus(p.team, 'drain'));
     const used = Math.min(p.energy, fuel);
     p.energy -= used;
     stats.energyUsed += used;
@@ -374,16 +420,20 @@ export class Simulation {
     s.ball.flight = null;
   }
 
-  private offside(p: Player, q: Player) {
+  // judged=false 时是传球人的预判：看不到对方越位陷阱（trap）的突然上提。
+  private offside(p: Player, q: Player, judged = true) {
     const s = this.state;
     const side = direction(p.team, s);
     const x = q.x * side;
     if (x <= 0 || x <= s.ball.x * side || s.entry === 'goal_kick' || s.entry === 'throw_in' || s.entry === 'corner') {
       return false;
     }
+    const beatTrap = this.bonus(p.team, 'beatTrap');
+    const level = x - beatTrap;
+    const trap = judged || beatTrap > 0 ? this.bonus(opponent(p.team), 'trap') : 0;
     let ahead = 0;
     for (const defender of s.players) {
-      if (defender.onPitch && defender.team !== p.team && defender.x * side >= x) ahead++;
+      if (defender.onPitch && defender.team !== p.team && defender.x * side - trap >= level) ahead++;
     }
     return ahead < 2;
   }
@@ -436,11 +486,22 @@ export class Simulation {
     const xg = clamp(quality * (0.10 + shooting * 0.0030), 0.015, 0.72);
     const perturb = () => (random(s) - 0.5) * noise;
     const restart = s.entry !== null;
+    const bonus = (key: TacticEffect) => this.bonus(p.team, key);
+    const mentality = this.mentality(p.team);
     const counter = t.style === 'counter' && s.tick - s.gainTick < 85;
+    const counterBonus = bonus('counter');
+    const breakaway = counterBonus > 0 && s.tick - s.gainTick < 85 + 60 * counterBonus;
+    const passLength = bonus('passLength');
+    const wide = bonus('wide');
+    const beatTrap = bonus('beatTrap');
+    const setPlay = bonus('setPlay');
+    const setPiece = setPlay > 0 && (s.entry === 'corner' || s.entry === 'free_kick' || s.entry === 'indirect_free_kick');
+    const cross = Math.abs(p.y) > 14 ? bonus('cross') : 0;
     let choice: 'carry' | 'pass' | 'shot' | 'clear' = 'carry';
     let best = restart ? -Infinity :
       0.43 + this.rating(p, 'dribbling') * 0.0012 + Math.min(64, pressure) * 0.0018
-      - Math.max(0, x - 28) * 0.010 + (t.style === 'possession' ? 0.055 : 0) + perturb();
+      - Math.max(0, x - 28) * 0.010 + (t.style === 'possession' ? 0.055 : 0) + perturb() + 0.08 * bonus('stall')
+      + (breakaway ? 0.12 * counterBonus : 0);
     let receiver: Player | undefined;
     let tx = 0;
     let ty = 0;
@@ -453,18 +514,26 @@ export class Simulation {
       const advance = (qx - p.x) * side;
       const risk = this.lane(p, qx, qy, dist > 24 ? 1.9 : 2.5);
       const chance = clamp(0.64 + passing * 0.0041 - dist * 0.004 - risk * 0.15, 0.06, 0.99);
-      const style = t.style === 'possession' ? (21 - dist) * 0.0044 :
+      let style = t.style === 'possession' ? (21 - dist) * 0.0044 :
         t.style === 'direct' ? dist * 0.0032 + advance * 0.002 : counter ? advance * 0.0038 : 0;
+      if (passLength) style += passLength * (dist - 15) * 0.004;
+      if (wide && Math.abs(qy) > 18) style += 0.06 * wide;
+      if (beatTrap && advance > 12) style += 0.04 * beatTrap;
+      if (setPiece && qx * side > 36) style += 0.15 * setPlay;
+      if (cross && qx * side > 36 && Math.abs(qy) < 20) style += 0.15 * cross;
       const score = chance * 0.51 + clamp(advance, -24, 30) * 0.009
-        + style + t.mentality * advance * 0.0006 + (pressure < 12 ? 0.12 : 0)
+        + style + mentality * advance * 0.0006 + (pressure < 12 ? 0.12 : 0)
         - (dist < 3 ? 0.24 : 0) - (q.role === 'GK' ? 0.17 : 0)
-        - (this.offside(p, q) ? 0.36 : 0) + perturb();
+        - (this.offside(p, q, false) ? 0.36 : 0) + perturb();
       if (score > best) { best = score; choice = 'pass'; receiver = q; tx = qx; ty = qy; }
     }
 
-    if (!restart && p.role !== 'GK') {
-      const score = -0.12 + xg * 2.8 + x * 0.009 + t.mentality * 0.015 + perturb();
-      if (score > best && distance < 39) { best = score; choice = 'shot'; }
+    const directFreeKick = setPlay > 0 && s.entry === 'free_kick' && distance < 30;
+    if ((!restart || directFreeKick) && p.role !== 'GK') {
+      const longShot = bonus('longShot');
+      const score = -0.12 + xg * 2.8 + x * 0.009 + mentality * 0.015 + perturb()
+        + 0.10 * longShot + (directFreeKick ? 0.10 * setPlay : 0) + (breakaway ? 0.05 * counterBonus : 0);
+      if (score > best && distance < 39 + 8 * longShot) { best = score; choice = 'shot'; }
     }
     if (!restart && x < -22 && pressure < 25) {
       const score = 0.42 + (p.role === 'GK' ? 0.18 : 0) + (t.style === 'direct' ? 0.16 : 0)
@@ -557,7 +626,8 @@ export class Simulation {
     const gap = Math.abs(gk.y - crossing) + Math.abs(49.1 - gk.x * side) * 0.23;
     const power = length(b.vx, b.vy);
     const rating = this.rating(gk, 'goalkeeping') * fatigue(gk);
-    const chance = clamp(1.13 + rating * 0.008 - gap * 0.137 - height * 0.075 - power * 0.012, 0.08, 0.97);
+    const chance = clamp(1.13 + rating * 0.008 - gap * 0.137 - height * 0.075 - power * 0.012
+      + 0.06 * this.bonus(team, 'keeper'), 0.08, 0.97);
     if (random(s) >= chance) return;
     s.totals[shooter.team].onTarget++;
     const caught = random(s) < clamp(0.40 + rating * 0.005 - gap * 0.047, 0.17, 0.92);
@@ -642,7 +712,8 @@ export class Simulation {
       const intended = f?.to === p.id;
       const hands = p.role === 'GK' && p.x * direction(p.team, s) < -36 && Math.abs(p.y) < 20;
       if (b.z > (hands ? 2.3 : 1.33) || (shot && (p.role === 'GK' || p.team === s.players[f.from].team))) continue;
-      const radius = shot ? 0.75 : (intended ? 1.20 : 0.78) + p.attributes.positioning * 0.004 + (hands ? 0.22 : 0);
+      const radius = shot ? 0.75 : (intended ? 1.20 : 0.78 + 0.3 * this.bonus(p.team, 'secondBall'))
+        + p.attributes.positioning * 0.004 + (hands ? 0.22 + 0.3 * this.bonus(p.team, 'keeper') : 0);
       const dist = square(p.x - b.x, p.y - b.y);
       if (dist < best && dist < radius * radius) { best = dist; receiver = p; }
     }
@@ -665,8 +736,8 @@ export class Simulation {
     const s = this.state;
     if (s.phase === 'finished') return false;
     for (const team of [0, 1] as const) {
-      if (s.modifiers[team].some(m => m.expires <= s.tick)) {
-        s.modifiers[team] = s.modifiers[team].filter(m => m.expires > s.tick);
+      if (s.modifiers[team].some(m => !m.armed && m.expires <= s.tick)) {
+        s.modifiers[team] = s.modifiers[team].filter(m => m.armed || m.expires > s.tick);
         this.refresh(team);
       }
     }
@@ -701,6 +772,7 @@ export class Simulation {
         p.y = p.ty = b.y;
         p.vx = p.vy = 0;
         this.take(p, 4);
+        this.trigger(team, kind);
       }
     } else {
       const owner = s.players[b.owner];

@@ -42,3 +42,31 @@ console.assert(hashState(sim.state) === hashState(rerun.state));
 - `playerInstruction` 的 `kind: null` 表示取消。换人清除该球员的指令，盯防目标离场也会移除对应盯防。已下场球员不能再次替换上场。
 - 临时加成使用 `addModifier`，同队同 ID 会刷新并替换，其他 ID 可叠加。`pressing` 的有效数值范围是 0 到 2，各属性为 0 到 99。命令在应用时条件不成立会产出 `command_rejected` 事件。
 - 本轮将球视为质点，未模拟点球、门柱反弹、裁判有利、伤停和补时。犯规在犯规地点判任意球，越位在向目标队友传球时直接判定。门将扑救由几何位置、来球力量和能力决定，脱手后球依然可争抢。
+
+## 第 2 步：实时指挥 + 战术卡（`src/sim/match.ts`）
+
+规格见 `docs/specs/command-cards-v1.md`。玩家操作都经比赛层 `Match` 校验，再变成引擎命令；引擎本身只多了可选的战术加成键（不出牌时与 v1 逐位一致，`tests/golden-engine.json` 守着）。
+
+```ts
+import { Match, hashMatch, replayMatch } from './src/sim/match';
+import { presetDecks } from './src/sim/cards';
+
+const match = new Match({
+  seed: 42,
+  decks: [[...presetDecks.player], [...presetDecks.normal]], // 各 8 张，不重复
+  coaches: [null, 'normal'],                                // null = 玩家；easy / normal / hard / cardless
+});
+match.submit({ team: 0, tick: match.tick, type: 'playCard', handIndex: 0 });
+match.submit({ team: 0, tick: match.tick, type: 'instruction', playerId: 6, kind: 'forward_run' });
+while (match.step()) {}
+const { options, commands } = match.getReplay();           // 只含玩家命令；教练 AI 重放时按种子重算
+const rerun = replayMatch(options, commands);
+while (rerun.step()) {}
+console.assert(hashMatch(rerun) === hashMatch(match));
+```
+
+- 命令：`playCard`（`handIndex`，紧逼核心要 `targetPlayerId`）、`instruction`、`tactic`、`formation`、`substitute`。在 `tick` 开始时校验，不合格记 `rejected` 事件（`energy` / `cooldown` / `limit` / `subs` / `target` / `noop` …），不改任何状态。
+- 界面预检：`canPlay`、`canInstruct`、`canTactic`、`canSubstitute`，返回 `{ ok, reason }`。
+- 状态：`match.state.sides[team]`（能量单位、手牌、队列、生效中的卡、冷却、换人数），`match.state.events`（出牌/触发/到期/被拒）。引擎事件仍在 `match.sim.state.events`。
+- 数值：能量 1 点 = 200 单位，每 tick +1，上限 10 点，开场 4 点；指令每人 400 tick 冷却、每队同时 3 人；战术字段 200 tick 冷却；换人 5 次；中场清零冷却。
+- 报告与检查：`npm run step2 -- cards`（24 张卡 A/B，写 `reports/step2/cards.txt`）、`npm run viewer-check`（构建并在离线 Chromium 里自动操作观察器）。

@@ -88,3 +88,11 @@ console.assert(hashMatch(rerun) === hashMatch(match));
 - 逻辑：`src/sim/roster.ts`（卡片属性/总评/稀有度、属性 → 引擎换算与校准系数 `ENGINE_SCALE`、位置适配、阵容校验、自动选阵、`teamSetup`）。引擎新增可选输入 `Options.teams` / `MatchOptions.teams`（18 人属性 + 开场阵型），不给时与原来逐位一致。
 - 界面：`src/game/squad.ts`（赛前三步、像素球员卡），阵容存浏览器本地（每队一份）。
 - 检查：`npm test`（新增 `teams`、`roster`、`data`、`kits`、`squad-balance` 测试）；`npm run step4 -- report` 出球队实力表 `reports/step4/clubs.txt`；`npm run step4 -- balance` 出平衡报告 `reports/step4/balance.txt`；`npm run squad-check` 在离线 Chromium 里走验收 8，结果 `reports/step4/squad-check.txt`。
+
+## 第 5 步：欧冠赛季
+
+规格见 `docs/specs/season-v1.md`。打开 `game.html` 先到主菜单：「新赛季」选执教球队和难度 → 联赛阶段抽签（8 个对手）→ 赛季主页。每轮玩家踢自己那一场（实时指挥，或「自动模拟本场」），其余 17 场后台用同一引擎无头模拟；8 轮联赛阶段后按排名进 16 强 / 附加赛 / 出局，淘汰赛两回合、决赛一场，平局直接点球。赛季进度自动存在浏览器本地（`pf-season`），主菜单「继续赛季」接着打。原来的单场对战在主菜单「友谊赛」。
+
+- 逻辑：`src/sim/season.ts`（抽签与排赛程、积分榜 11 条排名规则、点球大战、单场结果、淘汰赛对阵树、赛季推进、存档校验），`src/sim/campaign.ts`（用 36 队真实数据建赛季、生成阵容、后台模拟）。都遵守 `src/sim` 的确定性禁令：同一赛季种子永远同样的抽签和比分。
+- 界面：`src/game/season-ui.ts`（主菜单、新赛季、抽签页、赛季主页、本轮比分、赛季结束页），`src/game/main.ts` 负责把赛季那一场放进比赛页（主客球衣、轮次名、终场记录结果）。
+- 检查：`npm test`（新增 `season-draw`、`season-table`、`season-sim`、`season-flow`、`season-realism`）；`npm run step5 -- season` 出真实感报告 `reports/step5/season.txt`；`npm run season-check` 在离线 Chromium 里走验收 9，结果 `reports/step5/season-check.txt`，截图 `reports/step5/`。

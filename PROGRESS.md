@@ -73,6 +73,7 @@
 - 2026-12-06 第 7 步 7.5：AI 难度：电脑队开场下一个整场有效的引擎加成（easy −3、normal −0.75、hard +3，只在玩家对电脑时；后台模拟和自动模拟本场不加）；hard 教练落后时压上逼抢提防线、领先时防线后撤；玩家默认卡组换成和电脑 normal 同等强度的一套（原来那套偏弱）。300 场：电脑 easy 对玩家替身胜−负 −27.0、normal +6.7、hard +25.7，hard 对 easy +52.3（原来 hard 对 normal −1.7）。`npm test` 166 项全过。
 - 2026-12-06 第 7 步 7.6：音效 `src/game/audio.ts`（Web Audio 现场合成 10 种声音 + 氛围声，确定性噪声，不带音频文件）：出脚、哨声（开球/犯规/越位）、半场两声/全场三声长哨、进球欢呼、扑救「哦」、出牌、黄红牌、按钮、开包（传奇多一层）、进账；氛围声随球离球门远近起伏，浮层/终场停。主菜单和比赛抽屉「声音：开/关」（`pf-sound`）。`npm run polish-check` 声音部分 5a–5d 全过；`game-check` 仍过。
 - 2026-12-06 第 7 步 7.7：界面动效（`src/game/motion.ts` + CSS）：换页淡入上移、按钮按下缩放、弹窗缩放淡入、进球比分弹跳和「进球！」横幅（定格结束滑出）、出牌飞卡、能量够的卡发光、能量格涨满轻闪、经费数字滚动（setTimeout，不占比赛的 rAF）、本轮排名箭头淡入；系统「减少动态效果」时全部关闭。`polish-check` 动效部分 6a–6c 全过（dpr 2 绘制中位数 0.5–0.6 ms）。career-check 读经费改为等滚动停下。
+- 2026-12-06 第 7 步 7.8：浏览器检查全部通过：`polish-check`（5a–5d、6a–6c，结果 `reports/step7/polish-check.txt`）、`game-check`、`squad-check`、`season-check`、`career-check`、`viewer-check`。适配两处：season-check 的 Node 端比赛 teams 加上主场优势（`playerSetups`）；career-check 量可点尺寸前先等弹窗缩放动画结束（动画中途按钮被缩到 0.94 倍会误报）。
 
 ## 下一步（按顺序，从上往下取）
 第 7 步「打磨」，规格 `docs/specs/polish-v1.md`：

@@ -8,7 +8,7 @@ const { chromium } = require('playwright');
 const { clubById, defaultLineup } = require('../src/data/index.ts');
 const { teamSetup } = require('../src/sim/roster.ts');
 const { aiLineup, seasonClubs } = require('../src/sim/campaign.ts');
-const { leagueDraw, fixtureSeed, currentRound } = require('../src/sim/season.ts');
+const { leagueDraw, fixtureSeed, currentRound, playerSetups, withHome } = require('../src/sim/season.ts');
 const { careerTeam } = require('../src/sim/career.ts');
 
 const out = path.resolve('reports/step5');
@@ -139,8 +139,11 @@ async function settle(page) {
     // 第 6 步起比赛用经营档阵容（带开场体能）；新经营的阵容 = 默认阵容。
     const car = await page.evaluate(() => JSON.parse(JSON.stringify(window.game.seasonUI().career())));
     assert.deepEqual(car.lineup, JSON.parse(JSON.stringify(defaultLineup(clubById('arsenal')))));
-    assert.deepEqual(opts.teams, JSON.parse(JSON.stringify([careerTeam(car, 'arsenal').setup, careerTeam(car, oppId).setup])));
-    assert.deepEqual(opts.teams[1], JSON.parse(JSON.stringify(teamSetup(clubById(oppId).squad, aiLineup(oppId)))));
+    // 第 7 步：主场优势加在真正的主队身上（polish-v1.md B2），与后台模拟同一规则。
+    const home = fx.home === 'arsenal';
+    assert.deepEqual(opts.teams, JSON.parse(JSON.stringify(playerSetups(fx, home, careerTeam(car, 'arsenal').setup, careerTeam(car, oppId).setup))));
+    const oppBase = teamSetup(clubById(oppId).squad, aiLineup(oppId));
+    assert.deepEqual(opts.teams[1], JSON.parse(JSON.stringify(home ? oppBase : withHome(oppBase))));
     assert.equal(opts.coaches[1], 'normal');
     await page.screenshot({ path: path.join(out, 'prematch.png') });
     await page.locator('#prematch-start').click();

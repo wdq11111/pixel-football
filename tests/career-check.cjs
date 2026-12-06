@@ -32,6 +32,10 @@ async function open(context) {
 }
 const career = page => page.evaluate(() => JSON.parse(JSON.stringify(window.game.seasonUI().career())));
 async function sizesOk(page, where) {
+  // 第 7 步：等有限时长的动效（弹窗缩放等）结束再量尺寸。
+  await page.evaluate(() => Promise.all(document.getAnimations()
+    .filter(a => a.playState === 'running' && a.effect && a.effect.getComputedTiming().endTime !== Infinity)
+    .map(a => a.finished.catch(() => {}))));
   const g = await page.evaluate(() => {
     const els = [...document.querySelectorAll('button, select, input')].filter(el => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden'
       && !el.closest('.pcard') && !el.closest('.card') && !el.closest('.tactic-row'));

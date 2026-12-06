@@ -15,7 +15,7 @@
     "step2": "node --import tsx scripts/step2.ts",
     "step3": "node --import tsx scripts/step3.ts",
     "viewer-check": "npm run build && node --import tsx tests/viewer-check.cjs",
-    "game-check": "npm run build && node tests/game-check.cjs"
+    "game-check": "npm run build && node --import tsx tests/game-check.cjs"
   },
   "devDependencies": {
     "@types/node": "22.15.30",

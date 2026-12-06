@@ -38,8 +38,8 @@ const pose = (p: Partial<Pose>): Pose => ({
 function poseFor(action: Action, f: number): Pose {
   switch (action) {
     case 'idle': return pose({
-      spread: 0.6, legs: [{ swing: 0.05, bend: f ? 0.35 : 0.05 }, { swing: -0.05, bend: f ? 0.35 : 0.05 }],
-      arms: [{ swing: 0, bend: 0.2, abduct: f ? 0.25 : 0.15 }, { swing: 0, bend: 0.2, abduct: f ? 0.25 : 0.15 }],
+      spread: 0.6, legs: [{ swing: 0.18, bend: f ? 0.4 : 0.1 }, { swing: -0.18, bend: f ? 0.4 : 0.1 }],
+      arms: [{ swing: -0.2, bend: 0.3, abduct: f ? 0.3 : 0.2 }, { swing: 0.2, bend: 0.3, abduct: f ? 0.3 : 0.2 }],
     });
     case 'run': {
       const p = f / 6 * 2 * PI;
@@ -236,7 +236,7 @@ export function renderFrame(action: Action, dir: number, frame: number): Frame {
   }
   // 躯干：肩、髋各四个角
   const torsoPts = [-1, 1].flatMap(sf => [-1, 1].flatMap(sr2 => [
-    add(add(chest, R, sr2 * 3.2), F, sf * 1.1), add(add(pelvis, R, sr2 * 2.2), F, sf * 0.9),
+    add(add(chest, R, sr2 * 3.2), F, sf * 2.4), add(add(pelvis, R, sr2 * 2.2), F, sf * 2.0),
   ]));
   const torsoDepth = toScreen(add(pelvis, U, 3.5)).depth;
   const facingAway = Math.sin(dir * PI / 4) < -0.1; // 屏幕朝上的 3 个方向

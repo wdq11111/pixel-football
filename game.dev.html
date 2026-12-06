@@ -329,7 +329,7 @@
     <p id="stats" style="font-size:12px"></p>
     <div class="row"><label for="difficulty">对手</label><select id="difficulty" style="width:auto"><option value="easy">简单</option><option value="normal" selected>普通</option><option value="hard">困难</option></select></div>
     <div class="row"><label for="seed">种子</label><input id="seed" type="number" min="0" max="4294967295" step="1" inputmode="numeric" value="42"></div>
-    <div class="row"><button id="deck-edit">卡组</button><button id="reset">重新开始</button></div>
+    <div class="row"><button id="deck-edit">卡组</button><button id="reset">重新开始</button><button id="sound-toggle" aria-pressed="true">声音：开</button></div>
   </section>
   <section><h2>事件</h2><div id="log"></div></section>
 </aside>
@@ -345,6 +345,7 @@
         <button id="menu-friendly">友谊赛</button>
         <button id="menu-deck">友谊赛卡组</button>
         <div class="menu-row"><button id="menu-export" hidden>导出存档</button><button id="menu-import">导入存档</button></div>
+        <button id="menu-sound" aria-pressed="true">声音：开</button>
         <input id="menu-file" type="file" accept=".json,application/json" hidden>
       </div>
     </section>

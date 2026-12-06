@@ -1,6 +1,7 @@
 // 欧冠赛季 + 俱乐部经营界面（规格 season-v1.md F 节、career-v1.md K 节）：主菜单、新经营、抽签、赛季主页（6 个分页）、
 // 后台模拟、本轮比分与赛后报告、三选一、事件卡、开卡包、赛季结束与下一季、存档导出导入。
 // 逻辑全在 src/sim（season / career / manage / market / packs / events / flow）；这里只管界面和本地存档。
+import { sfx } from './audio';
 import { clubById, clubs } from '../data/index';
 import type { Club } from '../data/index';
 import { clubIds, seasonClubs } from '../sim/campaign';
@@ -436,7 +437,7 @@ export function initSeasonUI(api: Api) {
   function confirmSell(p: PlayerCard) {
     const c = career!;
     dialog(`出售 ${p.name}？`, [el('p', '', `立即出售给其他球队，收入 ${moneyText(quickSellPrice(c, p.id))}。`)], [['取消', () => {}], ['确认出售', () => {
-      try { sellNow(c, p.id); save(); } catch (e) { toast((e as Error).message); }
+      try { sellNow(c, p.id); save(); sfx.play('coin'); } catch (e) { toast((e as Error).message); }
       renderHub();
     }]]);
   }
@@ -453,7 +454,7 @@ export function initSeasonUI(api: Api) {
         row.dataset.offer = o.id;
         const p = cardIn(c, o.player);
         row.append(el('span', '', `${club(o.club).short} 出价 ${moneyText(o.amount)} 求购 ${p.name}（身价 ${moneyText(playerValue(c, o.player))}）`));
-        const yes = button('接受', 'primary', () => { try { acceptOffer(c, o.id); save(); } catch (e) { toast((e as Error).message); } renderHub(); });
+        const yes = button('接受', 'primary', () => { try { acceptOffer(c, o.id); save(); sfx.play('coin'); } catch (e) { toast((e as Error).message); } renderHub(); });
         const no = button('拒绝', '', () => { const hurt = rejectOffer(c, o.id); save(); if (hurt) toast(`${p.short} 心思被打乱，状态 −1`); renderHub(); });
         yes.disabled = !!sellProblem(c, o.player);
         row.append(yes, no);
@@ -566,7 +567,10 @@ export function initSeasonUI(api: Api) {
       row.append(slot);
     });
     stage.append(glow, row);
-    stage.onclick = () => stage.classList.add('skip');
+    // 音效：每翻一张响一次，传奇卡多一层高音（与 flipIn 动画的延时对齐）。
+    const timers = got.map((g, i) => window.setTimeout(() => sfx.play('pack', {
+      legend: g.prize.type === 'player' && baseCard(g.prize.id)!.rarity === 'legend' }), (0.4 + i * 0.6) * 1000));
+    stage.onclick = () => { stage.classList.add('skip'); timers.forEach(t => clearTimeout(t)); };
     dialog(`${packs[kind].name} · 开包`, [stage], [['好', () => renderHub()]]);
   }
 
@@ -597,7 +601,7 @@ export function initSeasonUI(api: Api) {
       renderHub(); (after ?? (() => openEvent()))();
     }, 'reward-pick');
     confirm.disabled = true;
-    const skip = button(`都不要，折现 ${moneyText(SKIP_REWARD)}`, '', () => { chooseReward(c, -1); save(); closeDialog(); renderHub(); (after ?? (() => openEvent()))(); }, 'reward-skip');
+    const skip = button(`都不要，折现 ${moneyText(SKIP_REWARD)}`, '', () => { chooseReward(c, -1); save(); sfx.play('coin'); closeDialog(); renderHub(); (after ?? (() => openEvent()))(); }, 'reward-skip');
     dialogRaw('赢球奖励 · 三选一', [el('p', 'note', '对手越强，奖励稀有度越高。'), row], [skip, confirm]);
   }
 

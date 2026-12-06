@@ -25,6 +25,7 @@ import type { Lineup, PlayerCard } from '../sim/roster';
 import { kits, matchKits, resolveKits, setMatchKits } from '../render/kits';
 import type { DrawState } from './render';
 import frameUrl from '../../assets/pixel/03-卡牌边框/15-战术卡边框.png';
+import { SOUND_DURATION, renderSound, sfx } from './audio';
 
 type Cmd = MatchCommand extends infer C ? C extends MatchCommand ? Omit<C, 'team' | 'tick'> : never : never;
 const art = import.meta.glob('../../assets/pixel/05-战术卡插图/*.png', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
@@ -698,6 +699,13 @@ function syncEvents(now: number) {
       const p = s.players[e.player!];
       camera.highlight(p.x, p.y, SLOW_MS / 1000);
     }
+    // 音效（规格 polish-v1.md D2）。
+    if (e.type === 'goal') sfx.play('goal');
+    else if (e.type === 'save') sfx.play('save');
+    else if (e.type === 'yellow' || e.type === 'red') sfx.play('foul_card');
+    else if (e.type === 'kickoff' || e.type === 'foul' || e.type === 'offside') sfx.play('whistle');
+    else if (e.type === 'half_time') sfx.play('whistle_long', { count: 2 });
+    else if (e.type === 'full_time') sfx.play('whistle_long', { count: 3 });
     if (e.type in eventNames) log(`${time(e.clock)} ${eventNames[e.type]}${e.team === undefined ? '' : ' · ' + names(e.team)}${e.player === undefined ? '' : ' ' + who(e.player)}`);
   }
   for (; matchCursor < match.state.events.length; matchCursor++) {
@@ -705,6 +713,7 @@ function syncEvents(now: number) {
     const clock = time(e.tick * 2700 / s.halfTicks);
     if (e.type === 'card_played') {
       log(`${clock} ${names(e.team)}打出「${cardById[e.card!].name}」`);
+      if (e.team === 0) sfx.play('card');
       if (e.team === 0) pendingCard = false;
     } else if (e.type === 'card_triggered') log(`${clock} ${names(e.team)}「${cardById[e.card!].name}」生效`);
     else if (e.type === 'rejected' && e.source === 'player') {
@@ -796,6 +805,8 @@ function frame(now: number) {
       while (accumulator >= DT * 1000 && !match.finished) {
         prev = snapshot();
         match.step();
+        const kicked = match.sim.state.ball.flight;
+        if (kicked && kicked.at === match.sim.state.tick - 1) sfx.play('kick');
         animator.update(match.sim.state, vclock);
         accumulator -= DT * 1000;
         if (syncEvents(now)) { frozen = true; accumulator = 0; break; }
@@ -830,12 +841,14 @@ function frame(now: number) {
   if (stats.drawMs.length > 600) stats.drawMs.shift();
   stats.frames++;
   syncAll(now);
+  // 氛围声：比赛进行中（没有浮层）才响，球离球门越近越响。
+  sfx.ambient(running && !match.finished && overlay.hidden, Math.max(0, (Math.abs(ball.x) - 17.5) / 35));
   requestAnimationFrame(frame);
 }
 
 // 测试钩子（tests/game-check.cjs 使用）
 (window as unknown as { game: object }).game = {
-  match: () => match, camera: () => camera, renderer, stats, hashMatch: () => hashMatch(match),
+  match: () => match, camera: () => camera, renderer, stats, sfx, renderSound, soundDuration: SOUND_DURATION, hashMatch: () => hashMatch(match),
   screenOf: (id: number) => { const p = displayPlayers().find(q => q.id === id); return p ? camera.toScreen(p.x, p.y, 0.9) : null; },
   fitZoom: () => fitZoom(camera.view), frozen: () => frozen,
   sides: () => sides, labels: () => renderer.lastLabels, setup: () => setup.state,
@@ -852,6 +865,15 @@ function frame(now: number) {
     updateControls();
   },
 };
+
+// 声音开关（主菜单 + 比赛抽屉），按钮点击音。
+const soundButtons = [byId<HTMLButtonElement>('menu-sound'), byId<HTMLButtonElement>('sound-toggle')];
+function syncSound() {
+  for (const b of soundButtons) { b.textContent = `声音：${sfx.enabled ? '开' : '关'}`; b.setAttribute('aria-pressed', String(sfx.enabled)); }
+}
+for (const b of soundButtons) b.onclick = () => { sfx.setEnabled(!sfx.enabled); syncSound(); };
+syncSound();
+document.addEventListener('click', e => { if ((e.target as Element | null)?.closest?.('button')) sfx.play('click'); }, true);
 
 const seasonUI = initSeasonUI({
   play: playSeason,

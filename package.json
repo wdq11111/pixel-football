@@ -22,7 +22,8 @@
     "season-check": "npm run build && node --import tsx tests/season-check.cjs",
     "step6": "node --import tsx scripts/step6.ts",
     "career-check": "npm run build && node --import tsx tests/career-check.cjs",
-    "step7": "node --import tsx scripts/step7.ts"
+    "step7": "node --import tsx scripts/step7.ts",
+    "polish-check": "npm run build && node --import tsx tests/polish-check.cjs"
   },
   "devDependencies": {
     "@types/node": "22.15.30",

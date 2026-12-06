@@ -5,8 +5,11 @@
 - 2026-12-06 美术第 1 轮：65 张原图生成并通过验收，存于 `assets/raw/`（风格定稿；卡牌插图目标尺寸改为 128×128）
 - 2026-12-06 仓库建立，写好工作规则与两份规格
 
+- 2026-12-06 项目脚手架：Vite + TypeScript + vitest + tsx；目录 `src/sim`（仅占位）、`src/viewer`（占位页）、`scripts/batch.ts`（占位）、`tests`；`npm test`、`npm run batch`、`npm run build`、`npm run typecheck` 均通过。引擎和美术内容未做（由用户提供）。
+
 ## 下一步（按顺序，从上往下取）
-1. **项目脚手架**：Vite + TypeScript，目录 `src/sim`、`src/viewer`、`scripts`、`tests`；加 `npm test` 和 `npm run batch`。
+> 2026-12-06 用户决定：美术（像素化）和引擎（1a–1e）由用户自己搭好后发来，Claude 不做，下面相应项暂时跳过。
+1. ~~项目脚手架~~ 已完成（见上）。
 2. **引擎 1a**：PRNG、球场与实体、固定步长时钟、球的物理、出界与重开、hashState、确定性测试（规格验收 1、7、8）。
 3. **引擎 1b**：球员 AI（跑位、持球决策、防守、门将）、犯规与越位、体能（验收 2、3、4）。
 4. **引擎 1c**：战术输入、命令接口与命令日志重放、playerInstruction、addModifier（验收 1 重放、5、6）。

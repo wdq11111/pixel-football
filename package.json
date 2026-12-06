@@ -10,6 +10,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "test": "node --import tsx --test tests/*.test.ts",
+    "pixelize": "node --import tsx scripts/pixelize.ts",
     "batch": "node --import tsx scripts/batch.ts"
   },
   "devDependencies": {

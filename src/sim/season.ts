@@ -149,6 +149,21 @@ export interface Result {
   scorers: [string[], string[]];
   /** 点球大战（只在需要时有）：每脚是否罚进，[主队, 客队]。 */
   pens?: { kicks: [boolean[], boolean[]]; first: 0 | 1 };
+  /** 玩家球队明细（规格 career-v1.md B 节，只在需要时有）。 */
+  detail?: Detail;
+}
+/** 一队的赛果明细：side = 这队在 Result 里是主（0）还是客（1）。键都是卡片 id。 */
+export interface Detail {
+  side: 0 | 1;
+  /** 上场过的人（首发 + 换上的）。 */
+  played: string[];
+  started: string[];
+  /** 上场过的人终场体能 ×100（取整）。 */
+  energy: Record<string, number>;
+  yellows: Record<string, number>;
+  reds: string[];
+  /** 被犯规次数。 */
+  fouled: Record<string, number>;
 }
 export interface Row {
   id: string; played: number; won: number; drawn: number; lost: number; gf: number; ga: number; gd: number; pts: number;
@@ -246,7 +261,7 @@ export function shootoutFromState(state: State): Shootout {
 /** 由终场引擎状态生成结果。ids[t] = 引擎 t 队 18 人的卡片 id；home = 哪个引擎队是主队；
  *  pens(score) 返回 true 时（两回合总比分平、决赛打平）追加点球大战。 */
 export function resultFromState(state: State, ids: readonly [readonly string[], readonly string[]], home: Team,
-  pens?: (score: [number, number]) => boolean): Result {
+  pens?: (score: [number, number]) => boolean, detailTeam?: Team): Result {
   const h = home, a: Team = home === 0 ? 1 : 0;
   const count = (type: string, t: Team) => state.events.filter(e => e.type === type && e.team === t).length;
   const scorers = (t: Team) => state.events.filter(e => e.type === 'goal' && e.team === t && e.player !== undefined)
@@ -261,15 +276,38 @@ export function resultFromState(state: State, ids: readonly [readonly string[], 
     const s = shootoutFromState(state);
     result.pens = { kicks: [s.kicks[h], s.kicks[a]], first: s.first === h ? 0 : 1 };
   }
+  if (detailTeam !== undefined) result.detail = detailFromState(state, ids[detailTeam], detailTeam, detailTeam === home ? 0 : 1);
   return result;
+}
+
+/** 一队的赛果明细（规格 career-v1.md B 节）。 */
+export function detailFromState(state: State, ids: readonly string[], t: Team, side: 0 | 1): Detail {
+  const card = (pid: number) => ids[pid % 18] ?? '';
+  const mine = state.players.filter(p => p.team === t && p.used);
+  const d: Detail = { side, played: [], started: [], energy: {}, yellows: {}, reds: [], fouled: {} };
+  for (const p of mine) {
+    const id = card(p.id);
+    d.played.push(id);
+    if (p.id % 18 < 11) d.started.push(id);
+    d.energy[id] = Math.floor(p.energy * 100 + 0.5);
+  }
+  for (const e of state.events) {
+    if (e.player === undefined) continue;
+    if (e.type === 'yellow' && e.team === t) { const id = card(e.player); d.yellows[id] = (d.yellows[id] ?? 0) + 1; }
+    if (e.type === 'red' && e.team === t) d.reds.push(card(e.player));
+    if (e.type === 'foul' && e.team !== t && e.other !== undefined && Math.floor(e.other / 18) === t) {
+      const id = card(e.other); d.fouled[id] = (d.fouled[id] ?? 0) + 1;
+    }
+  }
+  return d;
 }
 
 /** 后台模拟一场（E2）：0 队 = 主队，不出牌、不下指令。 */
 export function simulateGame(seed: number, setups: readonly [TeamSetup, TeamSetup],
-  ids: readonly [readonly string[], readonly string[]], pens?: (score: [number, number]) => boolean) {
+  ids: readonly [readonly string[], readonly string[]], pens?: (score: [number, number]) => boolean, detailTeam?: Team) {
   const sim = new Simulation({ seed, teams: setups });
   while (sim.state.phase !== 'finished') sim.step();
-  return { result: resultFromState(sim.state, ids, 0, pens), hash: hashState(sim.state) };
+  return { result: resultFromState(sim.state, ids, 0, pens, detailTeam), hash: hashState(sim.state) };
 }
 
 // ———————————————————————— 赛季（D、E3、E4） ————————————————————————
@@ -460,6 +498,13 @@ function validResult(r: unknown): boolean {
   if (!Array.isArray(x.scorers) || x.scorers.length !== 2 || !x.scorers.every(a => Array.isArray(a) && a.every(v => typeof v === 'string'))) return false;
   if (x.pens !== undefined && !(x.pens && (x.pens.first === 0 || x.pens.first === 1) && Array.isArray(x.pens.kicks)
     && x.pens.kicks.length === 2 && x.pens.kicks.every(k => Array.isArray(k) && k.every(b => typeof b === 'boolean')))) return false;
+  if (x.detail !== undefined) {
+    const d = x.detail;
+    const strs = (v: unknown) => Array.isArray(v) && v.every(isStr);
+    const nums = (v: unknown) => !!v && typeof v === 'object' && Object.values(v as object).every(isInt);
+    if (!d || (d.side !== 0 && d.side !== 1) || !strs(d.played) || !strs(d.started) || !strs(d.reds)
+      || !nums(d.energy) || !nums(d.yellows) || !nums(d.fouled)) return false;
+  }
   return true;
 }
 /** 读档：版本、结构不对就返回 null（不抛错）。 */

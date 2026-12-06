@@ -84,10 +84,12 @@ export function buildTeam(setup: TeamSetup, team: Team): Player[] {
     const slot = index < 11 ? index : -1;
     const role: Role = slot >= 0 ? shape[setup.formation][slot].role : input.goalkeeper ? 'GK' : 'MF';
     if (slot === 0 && !input.goalkeeper) throw new RangeError('Slot 0 must be a goalkeeper');
+    const energy = input.energy ?? 1;
+    if (!Number.isFinite(energy) || energy < 0.3 || energy > 1) throw new RangeError('Invalid energy');
     return {
       id: team * 18 + index, team, number: input.number, attributes: ratings, slot,
       role, goalkeeper: !!input.goalkeeper,
-      onPitch: slot >= 0, sentOff: false, used: slot >= 0, yellows: 0, energy: 1,
+      onPitch: slot >= 0, sentOff: false, used: slot >= 0, yellows: 0, energy,
       x: 0, y: 0, vx: 0, vy: 0, tx: 0, ty: 0, instruction: null,
     };
   });

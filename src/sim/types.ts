@@ -37,10 +37,11 @@ export type Command = { team: Team; targetTick: number } & (
   | { type: 'playerInstruction'; playerId: number; kind: Instruction | null; targetPlayerId?: number }
   | { type: 'addModifier'; modifier: Modifier }
 );
-/** 自定球队（规格 squad-v1.md C4）：18 人，前 11 为首发（按阵型位置顺序），后 7 为替补。 */
+/** 自定球队（规格 squad-v1.md C4）：18 人，前 11 为首发（按阵型位置顺序），后 7 为替补。
+ *  energy = 开场体能 0.3–1（规格 career-v1.md B1），不给为 1。 */
 export interface TeamSetup {
   formation: Formation;
-  players: readonly { number: number; goalkeeper: boolean; attributes: Attributes }[];
+  players: readonly { number: number; goalkeeper: boolean; attributes: Attributes; energy?: number }[];
 }
 export interface Options { seed: number; minutes?: number; means?: readonly [Mean, Mean]; teams?: readonly [TeamSetup, TeamSetup] }
 export interface Vec { x: number; y: number }

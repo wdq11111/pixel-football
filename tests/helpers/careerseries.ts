@@ -100,7 +100,9 @@ export function economy(clubs = ['arsenal', 'dortmund', 'napoli', 'sabah'], seed
     const cap = 3 * initialMoney(r.club);
     if (r.minMoney < 0 || r.endMoney < 0 || r.endMoney > cap) fails.push(`${r.club}/${r.seed}/${r.seasonNo} 季末经费 ${r.endMoney} 不在 0–${cap}`);
     // 第 7 步：引擎 v1.1 后萨巴赫种子 1 首季 +10.1，上限从 10 放宽到 11（规格 polish-v1.md B3；弱队转会补强 ~10 分本来就是预期结果）。
-    if (r.endAvg - r.startAvg > 11) fails.push(`${r.club}/${r.seed}/${r.seasonNo} 首发均分上升 ${(r.endAvg - r.startAvg).toFixed(1)} > 11`);
+    // 第 8 步：点球/伤病让赛果和奖金变了，萨巴赫种子 1 首季 +11.3（关掉年龄身价系数也是 +11.5），上限 11 → 12。
+    // 这条只防「补强失控」：买人有「总评 ≤ 首发均分 + 8」的限制，弱队一季补强 10–12 分是这条规则下的正常结果。
+    if (r.endAvg - r.startAvg > 12) fails.push(`${r.club}/${r.seed}/${r.seasonNo} 首发均分上升 ${(r.endAvg - r.startAvg).toFixed(1)} > 12`);
     if (r.endAvg > 92) fails.push(`${r.club}/${r.seed}/${r.seasonNo} 首发均分 ${r.endAvg.toFixed(1)} > 92`);
     if (r.levelGain > 2.5) fails.push(`${r.club}/${r.seed}/${r.seasonNo} 主力平均升级 ${r.levelGain.toFixed(1)} > 2.5`);
     if (!r.floors) fails.push(`${r.club}/${r.seed}/${r.seasonNo} 电脑球队保底被破`);

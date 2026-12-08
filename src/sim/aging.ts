@@ -17,7 +17,7 @@ export const RETIRE: Record<number, number> = { 34: 15, 35: 35, 36: 55, 37: 75 }
 export const OVERALL_RANGE = { min: 45, max: 94 };
 /** C 身价年龄系数（百分比）。 */
 export function ageFactor(age: number): number {
-  return age <= 21 ? 125 : age <= 25 ? 110 : age <= 29 ? 100 : age <= 31 ? 80 : age <= 33 ? 60 : 40;
+  return age <= 21 ? 125 : age <= 25 ? 110 : age <= 29 ? 100 : age <= 31 ? 85 : age <= 33 ? 70 : 50;
 }
 export const growthOf = (age: number) => GROWTH.find(([max]) => age <= max)![1];
 export const retireChance = (age: number) => (age >= 38 ? 100 : RETIRE[age] ?? 0);

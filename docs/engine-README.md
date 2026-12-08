@@ -124,3 +124,11 @@ console.assert(hashMatch(rerun) === hashMatch(match));
 - 新事件：`penalty`（重开，player = 罚球人）、`injury`、`drop_ball`（非接触伤病停表后的坠球）；点球射门和点球进球带 `reason: 'penalty'`；`Player.injured`。
 - 比赛层：`MatchOptions.rules`；`coach.ts` 的 `injurySub`（电脑马上换伤员，玩家的「换上 X」提示用同一规则）。经营：`Result.detail.injured`，`manage.ts` 的 `POST_MATCH_INJURY`。
 - 检查：`npm test`（新增 `injury-penalty`、`injury-career`）；`npm run step8-check`（离线 Chromium：点球横幅、伤病提示与一键换人、重放一致），结果 `reports/step8/injury-check.txt`。
+
+## 第 9 步：年龄、成长衰退与退役
+
+规格见 `docs/specs/age-v1.md`。
+
+- 数据：`src/data/ages.ts`（2026/27 年龄，欧足联报名页），`PlayerCard.age`。
+- 逻辑：`src/sim/aging.ts`（`GROWTH` 成长表、`RETIRE` 退役概率、`ageFactor` 身价系数、`seasonAging` 赛季结算）；`career.ts` 的 `ageOf`、`registerYouth`、`RETIRED`，经营档新字段 `ratings`、`youth`；`flow.ts` 的 `nextSeason` 返回年龄报告。
+- 检查：`npm test`（新增 `age`）；`npm run step9-check`（离线 Chromium），结果 `reports/step9/age-check.txt`。

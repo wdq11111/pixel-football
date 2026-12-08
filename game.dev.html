@@ -86,6 +86,18 @@
   #deck-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; margin: 10px 0; }
   #deck-grid .card[aria-pressed="true"] { outline: 3px solid #89B077; outline-offset: 2px; }
   .dialog-actions { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+  /* 在线对战（规格 online-v1.md C 节） */
+  .online-body { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; max-width: 720px; width: 100%; margin: 0 auto; }
+  .online-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .online-row select { width: auto; flex: 1; min-width: 160px; }
+  .online-row input { width: 9em; text-transform: uppercase; letter-spacing: 2px; }
+  .online-box { background: #10264E; border: 2px solid #3B537A; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .online-box h2 { font-size: 14px; color: #AFBEB6; }
+  #online-room-code { font-size: 30px; letter-spacing: 6px; color: #FCEAA6; }
+  #online-manual-box textarea { width: 100%; min-height: 64px; font: 11px/1.3 ui-monospace, monospace; color: inherit; background: #0A1220; border: 1px solid #597EAE; border-radius: 6px; padding: 6px; word-break: break-all; }
+  #online-status { font-size: 14px; color: #F9D930; min-height: 1.4em; }
+  #online-status.bad { color: #F9AF5A; }
+  #net-wait { position: fixed; left: 50%; top: 64px; transform: translateX(-50%); background: rgba(4, 6, 18, .9); padding: 6px 14px; font-size: 14px; color: #FCEAA6; z-index: 6; pointer-events: none; border: 1px solid #597EAE; }
   /* 赛前三步（规格 squad-v1.md F 节） */
   #overlay:has(#intro:not([hidden])) { align-items: stretch; justify-content: stretch; background: #0A1220; }
   #intro { flex: 1; display: flex; min-width: 0; }
@@ -328,6 +340,7 @@
 <p id="banner" hidden></p>
 <p id="goal-banner" role="status" hidden></p>
 <p id="toast" hidden></p>
+<p id="net-wait" hidden>等待对方…</p>
 <div id="injury" role="alertdialog" hidden><span id="injury-text"></span><button id="injury-sub" type="button"></button><button id="injury-keep" type="button">继续踢</button></div>
 <div id="wheel" hidden></div>
 <div id="cardbar">
@@ -367,10 +380,34 @@
         <button id="menu-continue" class="primary" hidden>继续经营<small id="menu-continue-sub"></small></button>
         <button id="menu-new">新经营</button>
         <button id="menu-friendly">友谊赛</button>
+        <button id="menu-online">在线对战<small>和朋友实时对战</small></button>
         <button id="menu-deck">友谊赛卡组</button>
         <div class="menu-row"><button id="menu-export" hidden>导出存档</button><button id="menu-import">导入存档</button></div>
         <button id="menu-sound" aria-pressed="true">声音：开</button>
         <input id="menu-file" type="file" accept=".json,application/json" hidden>
+      </div>
+    </section>
+    <section class="step" id="step-online" hidden>
+      <div class="step-head"><button id="online-back" aria-label="返回主菜单">‹ 菜单</button><h1>在线对战</h1><span class="hint">两台设备各开这个页面，一人建房、一人加入</span></div>
+      <div class="online-body">
+        <div class="online-box">
+          <h2>我的球队（卡组用友谊赛卡组）</h2>
+          <div class="online-row"><select id="online-club" aria-label="我的球队"></select><button id="online-lineup">调整阵容</button><span id="online-ovr" class="badge"></span></div>
+        </div>
+        <div class="online-box" id="online-actions">
+          <h2>房间码（自动）</h2>
+          <div class="online-row"><button id="online-host" class="primary">建房间</button><input id="online-code" placeholder="房间码" maxlength="7" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="房间码"><button id="online-join">加入</button></div>
+          <h2>连不上房间服务器时</h2>
+          <div class="online-row"><button id="online-manual-host">手动连接：我当房主</button><button id="online-manual-guest">手动连接：我有连接码</button></div>
+        </div>
+        <div class="online-box" id="online-room" hidden><h2>把房间码发给朋友，等对方加入…</h2><b id="online-room-code"></b></div>
+        <div class="online-box" id="online-manual-box" hidden>
+          <h2 id="online-manual-tip"></h2>
+          <div id="online-mycode-row" class="online-row"><textarea id="online-mycode" readonly aria-label="我的码"></textarea><button id="online-copy">复制</button></div>
+          <div id="online-paste-row" class="online-row"><textarea id="online-paste" placeholder="粘贴对方发来的整段码" aria-label="对方的码"></textarea><button id="online-paste-go" class="primary">确定</button></div>
+        </div>
+        <p id="online-status" role="status"></p>
+        <div class="online-row"><button id="online-cancel" hidden>取消</button></div>
       </div>
     </section>
     <section class="step" id="step-season-new" hidden>
@@ -463,6 +500,7 @@
     <p id="final-stats"></p>
     <button id="again">再来一场</button>
     <button id="season-continue" class="primary" hidden>继续</button>
+    <button id="online-exit" class="primary" hidden>回菜单</button>
   </div>
 </div>
 <dialog id="season-dialog">

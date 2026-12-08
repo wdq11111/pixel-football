@@ -25,12 +25,15 @@
     "step7": "node --import tsx scripts/step7.ts",
     "polish-check": "npm run build && node --import tsx tests/polish-check.cjs",
     "step8-check": "npm run build && node --import tsx tests/injury-check.cjs",
-    "step9-check": "npm run build && node --import tsx tests/age-check.cjs"
+    "step9-check": "npm run build && node --import tsx tests/age-check.cjs",
+    "step10-check": "npm run build && node --import tsx tests/online-check.cjs"
   },
   "devDependencies": {
     "@types/node": "22.15.30",
+    "@types/ws": "8.18.2",
     "tsx": "4.20.3",
     "typescript": "5.8.3",
-    "vite": "6.4.1"
+    "vite": "6.4.1",
+    "ws": "8.23.1"
   }
 }

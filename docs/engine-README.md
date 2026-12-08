@@ -132,3 +132,13 @@ console.assert(hashMatch(rerun) === hashMatch(match));
 - 数据：`src/data/ages.ts`（2026/27 年龄，欧足联报名页），`PlayerCard.age`。
 - 逻辑：`src/sim/aging.ts`（`GROWTH` 成长表、`RETIRE` 退役概率、`ageFactor` 身价系数、`seasonAging` 赛季结算）；`career.ts` 的 `ageOf`、`registerYouth`、`RETIRED`，经营档新字段 `ratings`、`youth`；`flow.ts` 的 `nextSeason` 返回年龄报告。
 - 检查：`npm test`（新增 `age`）；`npm run step9-check`（离线 Chromium），结果 `reports/step9/age-check.txt`。
+
+## 第 10 步：实时在线对战
+
+规格见 `docs/specs/online-v1.md`。
+
+- 锁步：`src/net/lockstep.ts`（纯逻辑，Node 可测）。`Lockstep` 包一场 `Match`：`local(cmd)` 本地指令排到 当前 tick + 6 并发给对方；`receive(msg)`；`canStep()` / `step()`（同 tick 先 0 队后 1 队提交）；`ready(stage)` 开球/中场准备关口；`pulse(now)` 心跳与 10 秒掉线；每 100 tick 互发哈希。`engineFingerprint()`、`NET_VERSION` 用于握手。
+- 连接：`src/net/peer.ts`（浏览器 WebRTC 数据通道）。`hostRoom` / `joinRoom` 走 PeerJS 公共信令协议（`wss://0.peerjs.com/peerjs`，可用 `?signal=` 或 localStorage `pf-signal` 改）；`manualHost` / `manualGuest` 手动连接码（`PF1Z…`，deflate + base64）。STUN 可用 localStorage `pf-ice` 改。
+- 界面：`src/game/online-ui.ts`（在线对战页、握手）；`main.ts` 的 `online` / `me`（客人是 1 队，卡栏等都按 `me`），联机时不能暂停变速。
+- 注意：打包器会把「对象字面量里的空回调」当无副作用调用删掉，所以 `Link` 用类实现（踩过的坑）。
+- 检查：`npm test`（新增 `online-lockstep`）；`npm run step10-check`（两个无头 Chromium 页面 + 本地仿真信令 `tests/helpers/mock-signal.cjs`），结果 `reports/step10/online-check.txt`。

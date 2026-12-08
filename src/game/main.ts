@@ -28,6 +28,11 @@ import type { DrawState } from './render';
 import frameUrl from '../../assets/pixel/03-卡牌边框/15-战术卡边框.png';
 import { SOUND_DURATION, renderSound, sfx } from './audio';
 import { animate, reducedMotion } from './motion';
+import { Lockstep, onlineOptions } from '../net/lockstep';
+import type { NetError } from '../net/lockstep';
+import type { Link } from '../net/peer';
+import { initOnlineUI } from './online-ui';
+import type { OnlineStart } from './online-ui';
 
 type Cmd = MatchCommand extends infer C ? C extends MatchCommand ? Omit<C, 'team' | 'tick'> : never : never;
 const art = import.meta.glob('../../assets/pixel/05-战术卡插图/*.png', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
@@ -65,6 +70,11 @@ let context: SeasonMatch | null = null;
 let seasonResult: Result | null = null;
 /** 本场两队：球队、阵容、引擎球员 id → 球员卡。 */
 let sides: { club: Club; lineup: Lineup; cards: PlayerCard[] }[] = [];
+/** 在线对战（规格 online-v1.md）：null = 单人。我方 me：单人和房主是 0 队，客人是 1 队。 */
+let online: { lock: Lockstep; link: Link; start: OnlineStart; ended: boolean } | null = null;
+let me: 0 | 1 = 0;
+const foe = (): 0 | 1 => (me === 0 ? 1 : 0);
+let waitSince = 0;
 let match = newMatch();
 let animator = new Animator(match.sim.state);
 let camera = new Camera(measureView());
@@ -84,6 +94,17 @@ function loadDeck(): CardId[] {
   } catch { return [...presetDecks.player]; }
 }
 function newMatch() {
+  if (online) {
+    const { hellos, clubs: cl } = online.start;
+    sides = cl.map((club, i) => {
+      const byCard = new Map(club.squad.map(c => [c.id, c]));
+      const l = hellos[i].lineup;
+      return { club, lineup: l, cards: [...l.starters, ...l.bench].map(id => byCard.get(id)!) };
+    });
+    setMatchKits(resolveKits(cl[0].id, cl[1].id));
+    syncTeams();
+    return online.lock.match;
+  }
   const level = (context?.level ?? difficulty.value) as CoachLevel;
   const value = context ? context.seed : Number(seed.value);
   const home = context?.player ?? setup.state.club ?? clubs.find(c => c.id === 'arsenal')!;
@@ -116,6 +137,7 @@ const shortName = (id: number) => {
 const who = (id: number) => `${match.sim.state.players[id].number} 号 ${shortName(id)}`;
 /** 主客标记：赛季比赛里玩家（0 队）是主还是客。 */
 function venueTag(team: 0 | 1) {
+  if (online) return team === me ? '你' : '';
   if (!context) return '';
   if (context.venue === 'neutral') return '';
   return (team === 0) === (context.venue === 'home') ? '主' : '客';
@@ -163,7 +185,7 @@ let injuredShown = -1;
 /** 我方球员受伤：提示 + 建议替补一键换人（同位置体能最高，与电脑教练同一规则）。 */
 function showInjury(id: number) {
   const box = byId('injury');
-  const cmd = injurySub(match, 0);
+  const cmd = injurySub(match, me);
   const sub = byId<HTMLButtonElement>('injury-sub');
   byId('injury-text').textContent = `${who(id)} 受伤了${cmd ? '' : '（换人名额已用完，只能带伤踢）'}`;
   sub.hidden = !cmd;
@@ -178,7 +200,14 @@ function hideInjury() { byId('injury').hidden = true; injuredShown = -1; }
 let lastWhole = 0;
 function submit(cmd: Cmd) {
   if (match.finished) return false;
-  match.submit({ ...cmd, team: 0, tick: match.tick } as MatchCommand);
+  if (online) {
+    if (online.ended) return false;
+    const t = online.lock.local(cmd as never, performance.now());
+    if (t < 0) { message('比赛快结束了，来不及执行'); return false; }
+    queuedAt = t - 1;
+    return true;
+  }
+  match.submit({ ...cmd, team: me, tick: match.tick } as MatchCommand);
   queuedAt = match.tick;
   if (!running) message('已排队，继续播放后执行');
   return true;
@@ -199,7 +228,7 @@ function addTactic(field: Field, label: string, options: [string, string][]) {
   select.addEventListener('change', () => {
     const raw = select.value;
     const value = field === 'mentality' ? Number(raw) : raw;
-    const check = match.canTactic(0, field, value);
+    const check = match.canTactic(me, field, value);
     if (!check.ok) { message(reasons[check.reason!] ?? check.reason!); syncTactics(true); return; }
     if (field === 'formation') submit({ type: 'formation', formation: raw as Formation });
     else submit({ type: 'tactic', field, value } as Cmd);
@@ -217,8 +246,8 @@ addTactic('width', '宽度', [['narrow', '收窄'], ['normal', '正常'], ['wide
 addTactic('mentality', '心态', [['-2', '-2 保守'], ['-1', '-1'], ['0', '0'], ['1', '+1'], ['2', '+2 进攻']]);
 
 function syncTactics(force = false) {
-  const t = match.sim.state.tactics[0];
-  const ready = match.state.sides[0].tacticReady;
+  const t = match.sim.state.tactics[me];
+  const ready = match.state.sides[me].tacticReady;
   for (const { field, select, cool } of tacticSelects) {
     const left = Math.max(0, (ready[field] ?? 0) - match.tick);
     cool.textContent = left ? `冷却 ${Math.ceil(left * DT)} 秒` : '';
@@ -228,8 +257,8 @@ function syncTactics(force = false) {
 }
 let rosterSignature = '';
 function syncRoster() {
-  const players = match.sim.state.players.filter(p => p.team === 0);
-  const signature = players.map(p => `${p.id}:${p.onPitch}:${p.used}`).join(',') + match.state.sides[0].subsUsed;
+  const players = match.sim.state.players.filter(p => p.team === me);
+  const signature = players.map(p => `${p.id}:${p.onPitch}:${p.used}`).join(',') + match.state.sides[me].subsUsed;
   if (signature === rosterSignature) return;
   rosterSignature = signature;
   const out = byId<HTMLSelectElement>('sub-out');
@@ -237,12 +266,12 @@ function syncRoster() {
   out.replaceChildren(...players.filter(p => p.onPitch).map(p => new Option(`${who(p.id)} · ${p.role}`, String(p.id))));
   into.replaceChildren(...players.filter(p => !p.onPitch && !p.used && !p.sentOff)
     .map(p => new Option(`${who(p.id)} · ${cardOf(p.id) ? posName[cardOf(p.id)!.pos] : ''}`, String(p.id))));
-  byId('sub-count').textContent = `${match.state.sides[0].subsUsed}/${SUB_LIMIT}`;
+  byId('sub-count').textContent = `${match.state.sides[me].subsUsed}/${SUB_LIMIT}`;
 }
 byId('sub-send').onclick = () => {
   const out = Number(byId<HTMLSelectElement>('sub-out').value);
   const into = Number(byId<HTMLSelectElement>('sub-in').value);
-  const check = match.canSubstitute(0, out, into);
+  const check = match.canSubstitute(me, out, into);
   if (!check.ok) { message(reasons[check.reason!] ?? check.reason!); return; }
   submit({ type: 'substitute', outPlayerId: out, inPlayerId: into });
 };
@@ -299,7 +328,7 @@ function cardElement(card: Card, small = false) {
 let handSignature = '';
 let handEls: HTMLButtonElement[] = [];
 function syncHand() {
-  const side = match.state.sides[0];
+  const side = match.state.sides[me];
   const signature = side.hand.join() + '|' + side.queue[0] + '|' + selectedCard;
   if (signature !== handSignature) {
     handSignature = signature;
@@ -323,15 +352,15 @@ function syncHand() {
   });
 }
 function playAt(index: number, clientX: number, clientY: number) {
-  const id = match.state.sides[0].hand[index];
+  const id = match.state.sides[me].hand[index];
   const card = cardById[id];
   if (pendingCard) { message('上一张卡还在排队'); return; }
   let target: number | undefined;
   if (card.target === 'opponent') {
-    target = nearest(clientX, clientY, 1);
+    target = nearest(clientX, clientY, foe());
     if (target < 0) { message(reasons.target); return; }
   }
-  const check = match.canPlay(0, index, target);
+  const check = match.canPlay(me, index, target);
   if (!check.ok) { message(reasons[check.reason!] ?? check.reason!); return; }
   if (submit({ type: 'playCard', handIndex: index, ...(target === undefined ? {} : { targetPlayerId: target }) })) {
     pendingCard = true;
@@ -351,7 +380,7 @@ function bindDrag(el: HTMLButtonElement, index: number) {
     if (!start || e.pointerId !== start.id) return;
     if (!moved && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 8) {
       moved = true;
-      ghost.src = artFor(cardById[match.state.sides[0].hand[index]]);
+      ghost.src = artFor(cardById[match.state.sides[me].hand[index]]);
       ghost.hidden = false;
     }
     if (moved) { ghost.style.left = e.clientX + 'px'; ghost.style.top = e.clientY + 'px'; }
@@ -367,7 +396,7 @@ function bindDrag(el: HTMLButtonElement, index: number) {
       else message('已取消');
     } else {
       selectedCard = selectedCard === index ? -1 : index;
-      if (selectedCard >= 0) message(`点球场打出「${cardById[match.state.sides[0].hand[index]].name}」`);
+      if (selectedCard >= 0) message(`点球场打出「${cardById[match.state.sides[me].hand[index]].name}」`);
     }
   };
   el.addEventListener('pointerup', e => end(e, false));
@@ -398,10 +427,10 @@ function openWheel(id: number) {
       if (kind === 'man_mark') {
         markFor = id;
         closeWheel(false);
-        message('点一名红衣球员作为盯防目标');
+        message('点一名对方球员作为盯防目标');
         return;
       }
-      const check = match.canInstruct(0, id, kind);
+      const check = match.canInstruct(me, id, kind);
       if (!check.ok) { message(reasons[check.reason!] ?? check.reason!); return; }
       submit({ type: 'instruction', playerId: id, kind });
       closeWheel();
@@ -424,8 +453,8 @@ function syncWheel() {
   if (wheelPlayer < 0) return;
   const p = match.sim.state.players[wheelPlayer];
   if (!p.onPitch) { closeWheel(); return; }
-  const left = Math.max(0, (match.state.sides[0].instructionReady[p.id] ?? 0) - match.tick);
-  const full = !match.instructed(0).includes(p.id) && match.instructed(0).length >= INSTRUCTION_LIMIT;
+  const left = Math.max(0, (match.state.sides[me].instructionReady[p.id] ?? 0) - match.tick);
+  const full = !match.instructed(me).includes(p.id) && match.instructed(me).length >= INSTRUCTION_LIMIT;
   for (const b of wheel.querySelectorAll<HTMLButtonElement>('button')) {
     if (b.dataset.kind === 'cancel') continue;
     b.disabled = left > 0 || full || match.finished;
@@ -494,15 +523,15 @@ function tapPitch(x: number, y: number) {
     return;
   }
   if (markFor >= 0) {
-    const target = nearest(x, y, 1);
-    if (target < 0) { message('没点中红衣球员，已取消'); markFor = -1; return; }
-    const check = match.canInstruct(0, markFor, 'man_mark', target);
+    const target = nearest(x, y, foe());
+    if (target < 0) { message('没点中对方球员，已取消'); markFor = -1; return; }
+    const check = match.canInstruct(me, markFor, 'man_mark', target);
     if (!check.ok) message(reasons[check.reason!] ?? check.reason!);
     else submit({ type: 'instruction', playerId: markFor, kind: 'man_mark', targetPlayerId: target });
     markFor = -1;
     return;
   }
-  const id = nearest(x, y, 0);
+  const id = nearest(x, y, me);
   if (id >= 0) openWheel(id); else closeWheel();
 }
 const camButton = byId<HTMLButtonElement>('cam');
@@ -566,12 +595,24 @@ byId('deck-apply').onclick = () => {
 // ---------- 播放控制 ----------
 play.onclick = () => {
   if (match.finished) return;
+  if (online) {
+    if (!started) { begin(); return; }
+    const gate = online.lock.gate;
+    if (gate >= 0 && !online.lock.isReady(gate, 'me')) {
+      online.lock.ready(gate, performance.now());
+      running = true;
+      banner.hidden = true;
+    }
+    updateControls();
+    return;
+  }
   if (!started) { begin(); return; }
   running = !running;
   banner.hidden = true;
   updateControls();
 };
 function begin() {
+  if (online) online.lock.ready(0, performance.now());
   started = true;
   running = true;
   overlay.hidden = true;
@@ -586,7 +627,7 @@ byId('season-continue').onclick = () => {
   ctx.done(result);
 };
 byId('prematch-start').onclick = () => begin();
-byId('prematch-back').onclick = () => { const ctx = context; context = null; showSeasonScreens(); ctx?.back(); };
+byId('prematch-back').onclick = () => { if (online) { leaveOnline(); return; } const ctx = context; context = null; showSeasonScreens(); ctx?.back(); };
 byId('prematch-deck').onclick = () => { if (context?.openDeck) context.openDeck(); else openDeck(); };
 /** 赛前浮层显示赛季各页（主菜单、主页等），比赛页面藏在后面。 */
 function showSeasonScreens() {
@@ -598,7 +639,7 @@ function showSeasonScreens() {
   updateControls();
 }
 const inSeasonScreens = () => !overlay.hidden && !byId('intro').hidden &&
-  ['step-menu', 'step-season-new', 'step-draw', 'step-hub', 'step-end'].some(id => !byId(id).hidden);
+  ['step-menu', 'step-online', 'step-season-new', 'step-draw', 'step-hub', 'step-end'].some(id => !byId(id).hidden);
 /** 赛季主页「开始比赛」：建这一场并显示赛前浮层。 */
 function playSeason(ctx: SeasonMatch) {
   context = ctx;
@@ -631,8 +672,20 @@ function restart() {
   penaltyShot = false;
   byId('log').replaceChildren();
   byId('outro').hidden = true;
-  difficulty.disabled = difficulty2.disabled = seed.disabled = !!context;
-  if (context) {
+  difficulty.disabled = difficulty2.disabled = seed.disabled = !!context || !!online;
+  byId('speed').hidden = !!online;
+  byId('reset').textContent = online ? '离开对战' : '重新开始';
+  byId('prematch-deck').hidden = !!online;
+  byId('prematch-back').textContent = online ? '离开' : '‹ 赛季主页';
+  if (online) {
+    rate = 1;
+    const [h, a] = online.start.clubs;
+    byId('intro').hidden = true;
+    byId('prematch').hidden = false;
+    byId('prematch-title').textContent = '在线对战';
+    byId('prematch-vs').textContent = `${h.name}（主）对 ${a.name}（客）`;
+    byId('prematch-meta').textContent = `你执教 ${online.start.clubs[me].name}，双方都点「开始比赛」后开球`;
+  } else if (context) {
     byId('intro').hidden = true;
     byId('prematch').hidden = false;
     byId('prematch-title').textContent = context.title;
@@ -652,13 +705,19 @@ function restart() {
   updateControls();
   syncCamButton();
 }
-byId('reset').onclick = () => { toggleDrawer(false); restart(); };
+byId('reset').onclick = () => { toggleDrawer(false); if (online) leaveOnline(); else restart(); };
 difficulty.onchange = () => { difficulty2.value = difficulty.value; restart(); };
 difficulty2.onchange = () => { difficulty.value = difficulty2.value; restart(); };
 
 function updateControls() {
   play.disabled = match.finished;
   play.textContent = !started ? '开始' : running ? '暂停' : '继续';
+  if (online) {
+    const gate = online.lock.gate;
+    const mine = gate >= 0 && online.lock.isReady(gate, 'me');
+    play.disabled = match.finished || online.ended || !(gate >= 0 && !mine && (gate === 0 || !running));
+    play.textContent = !started ? '开始' : gate === 1 && !mine ? '准备好了' : mine ? '等对方…' : '对战中';
+  }
   byId<HTMLButtonElement>('sub-send').disabled = match.finished;
 }
 
@@ -688,13 +747,13 @@ function drawState(): DrawState {
   const jump = Math.abs(b.x - pb.x) + Math.abs(b.y - pb.y) > 6;
   const ball = frozen ? { ...pb } : jump ? { x: b.x, y: b.y, z: b.z } : { x: pb.x + (b.x - pb.x) * k, y: pb.y + (b.y - pb.y) * k, z: pb.z + (b.z - pb.z) * k };
   const players = displayPlayers().map(p => ({ ...p, pose: animator.pose(p.id, vclock) }));
-  const instructed = match.instructed(0).map(id => {
+  const instructed = match.instructed(me).map(id => {
     const ins = s.players[id].instruction;
     const m = ins?.mark != null ? players.find(q => q.id === ins.mark) : undefined;
     return { id, mark: m ? { x: m.x, y: m.y } : null };
   });
   const labels = camera.zoom >= LABEL_ZOOM ? players.map(p => p.id)
-    : [...new Set([b.owner, wheelPlayer, markFor, ...match.instructed(0)].filter(id => id >= 0))];
+    : [...new Set([b.owner, wheelPlayer, markFor, ...match.instructed(me)].filter(id => id >= 0))];
   return { players, ball: { ...ball, roll: ballRoll }, selected: wheelPlayer, marking: markFor, instructed, labels };
 }
 
@@ -759,7 +818,7 @@ function syncEvents(now: number) {
     }
     if (e.type === 'injury') {
       sfx.play('whistle');
-      if (e.team === 0 && s.players[e.player!].onPitch) showInjury(e.player!);
+      if (e.team === me && s.players[e.player!].onPitch) showInjury(e.player!);
     }
     else if (e.type === 'yellow' || e.type === 'red') sfx.play('foul_card');
     else if (e.type === 'kickoff' || e.type === 'foul' || e.type === 'offside') sfx.play('whistle');
@@ -772,8 +831,8 @@ function syncEvents(now: number) {
     const clock = time(e.tick * 2700 / s.halfTicks);
     if (e.type === 'card_played') {
       log(`${clock} ${names(e.team)}打出「${cardById[e.card!].name}」`);
-      if (e.team === 0) sfx.play('card');
-      if (e.team === 0) pendingCard = false;
+      if (e.team === me) sfx.play('card');
+      if (e.team === me) pendingCard = false;
     } else if (e.type === 'card_triggered') log(`${clock} ${names(e.team)}「${cardById[e.card!].name}」生效`);
     else if (e.type === 'rejected' && e.source === 'player') {
       if (e.command === 'playCard') pendingCard = false;
@@ -790,8 +849,8 @@ function syncAll(now: number) {
   byId('clock').textContent = time(s.clock);
   byId('phase').textContent = { first: '上半场', interval: '中场休息', second: '下半场', finished: '全场结束' }[s.phase];
   const [a, b] = match.sim.getStats();
-  byId('stats').textContent = `控球 ${a.possession.toFixed(0)}% / ${b.possession.toFixed(0)}% · 射门 ${a.shots} / ${b.shots} · 电脑能量 ${(match.state.sides[1].energy / ENERGY_UNIT).toFixed(1)}`;
-  const side = match.state.sides[0];
+  byId('stats').textContent = `控球 ${a.possession.toFixed(0)}% / ${b.possession.toFixed(0)}% · 射门 ${a.shots} / ${b.shots} · ${online ? '对手' : '电脑'}能量 ${(match.state.sides[foe()].energy / ENERGY_UNIT).toFixed(1)}`;
+  const side = match.state.sides[me];
   const energy = side.energy / ENERGY_UNIT;
   const cells = byId('energy-cells');
   if (!cells.childElementCount) for (let i = 0; i < 10; i++) {
@@ -806,13 +865,13 @@ function syncAll(now: number) {
   byId('energy-text').textContent = `${energy.toFixed(1)} / ${ENERGY_MAX / ENERGY_UNIT}`;
   const chips = (team: 0 | 1) => match.state.sides[team].active.map(x => {
     const chip = document.createElement('span');
-    chip.className = team ? 'chip foe' : 'chip';
+    chip.className = team !== me ? 'chip foe' : 'chip';
     const left = x.armed ? '待命' : Math.max(0, Math.ceil((x.expires - match.tick) * DT)) + ' 秒';
-    chip.textContent = (team ? '电脑·' : '') + cardById[x.card].name + ' ' + left;
+    chip.textContent = (team !== me ? (online ? '对手·' : '电脑·') : '') + cardById[x.card].name + ' ' + left;
     return chip;
   });
-  byId('active').replaceChildren(...chips(0), ...chips(1));
-  const instructed = match.instructed(0).map(id => who(id));
+  byId('active').replaceChildren(...chips(me), ...chips(foe()));
+  const instructed = match.instructed(me).map(id => who(id));
   byId('instructed').textContent = `带指令：${instructed.join('、') || '无'}（${instructed.length}/${INSTRUCTION_LIMIT}）`;
   syncHand();
   syncTactics();
@@ -830,9 +889,10 @@ function showOutro() {
   byId('final-stats').textContent = `控球 ${a.possession.toFixed(0)}% / ${b.possession.toFixed(0)}% · 射门 ${a.shots} / ${b.shots}`;
   const pens = byId('final-pens');
   pens.hidden = true;
-  byId('again').hidden = !!context;
+  byId('again').hidden = !!context || !!online;
   byId('season-continue').hidden = !context;
-  byId('outro-title').textContent = context ? `${context.title} · 全场结束` : '全场结束';
+  byId('online-exit').hidden = !online;
+  byId('outro-title').textContent = online ? '在线对战 · 全场结束' : context ? `${context.title} · 全场结束` : '全场结束';
   if (context) {
     const homeTeam: 0 | 1 = context.fixture.home === context.player.id ? 0 : 1;
     const ids = [sides[0].cards.map(c => c.id), sides[1].cards.map(c => c.id)] as const;
@@ -886,8 +946,9 @@ function frame(now: number) {
       accumulator += elapsed * rate * slow;
       vclock += elapsed / (DT * 1000) * rate * slow;
       while (accumulator >= DT * 1000 && !match.finished) {
+        if (online && !online.lock.canStep()) { accumulator = Math.min(accumulator, DT * 1000 * 3); break; }
         prev = snapshot();
-        match.step();
+        if (online) online.lock.step(performance.now()); else match.step();
         const kicked = match.sim.state.ball.flight;
         if (kicked && kicked.at === match.sim.state.tick - 1) sfx.play('kick');
         animator.update(match.sim.state, vclock);
@@ -898,7 +959,8 @@ function frame(now: number) {
           intervalAck = true;
           running = false;
           accumulator = 0;
-          banner.textContent = '中场休息：可以调整战术、换人、出牌，点「继续」开始下半场';
+          banner.textContent = online ? '中场休息：可以调整战术、换人，点「准备好了」，双方都准备好就开始下半场'
+            : '中场休息：可以调整战术、换人、出牌，点「继续」开始下半场';
           banner.hidden = false;
           break;
         }
@@ -910,6 +972,7 @@ function frame(now: number) {
     if (match.finished && !frozen) showOutro();
     updateControls();
   } else syncEvents(now);
+  if (online) syncOnline(performance.now()); // 联机用真实时钟（收消息也是真实时钟）
   if (queuedAt >= 0 && match.tick > queuedAt) {
     queuedAt = -1;
     if (byId('message').textContent!.startsWith('已排队')) message('');
@@ -934,6 +997,7 @@ function frame(now: number) {
   match: () => match, camera: () => camera, renderer, stats, sfx, renderSound, soundDuration: SOUND_DURATION, hashMatch: () => hashMatch(match),
   screenOf: (id: number) => { const p = displayPlayers().find(q => q.id === id); return p ? camera.toScreen(p.x, p.y, 0.9) : null; },
   fitZoom: () => fitZoom(camera.view), frozen: () => frozen,
+  online: () => online, me: () => me, submit: (cmd: Cmd) => submit(cmd), cardTarget: (id: CardId) => cardById[id].target,
   sides: () => sides, labels: () => renderer.lastLabels, setup: () => setup.state,
   seasonUI: () => seasonUI, context: () => context, seasonResult: () => seasonResult,
   /** 立即把当前比赛跑到终场并显示终场浮层（测试用）。 */
@@ -968,6 +1032,93 @@ const seasonUI = initSeasonUI({
 });
 seasonUI.openMenu();
 byId('club-menu').onclick = () => seasonUI.openMenu();
+
+// ---------- 在线对战（规格 online-v1.md） ----------
+const onlineUI = initOnlineUI({
+  lineupOf: club => loadLineup(club),
+  editLineup: (club, done) => setup.editLineup(club, done),
+  deck: () => [...deck],
+  start: startOnline,
+  menu: () => seasonUI.openMenu(),
+});
+byId('menu-online').onclick = () => onlineUI.open();
+/** 握手完成：建锁步比赛，显示赛前浮层。 */
+function startOnline(start: OnlineStart) {
+  const now = performance.now();
+  const [h, g] = start.hellos;
+  const lock = new Lockstep(onlineOptions(start.seed, [h.team, g.team], [h.deck, g.deck]), start.role, msg => start.link.send(msg), now);
+  online = { lock, link: start.link, start, ended: false };
+  me = start.role;
+  start.link.onmessage = msg => lock.receive(msg, performance.now());
+  start.link.onclose = () => lock.fail('closed');
+  context = null;
+  seasonResult = null;
+  restart();
+}
+const netErrors: Record<NetError, string> = {
+  left: '对方离开了对战', timeout: '对方掉线了（10 秒没有回应）', closed: '和对方的连接断开了',
+  desync: '两边比赛不同步，本场作废', protocol: '收到无效数据，本场作废',
+};
+/** 每帧：心跳、掉线判断、等待提示。 */
+function syncOnline(now: number) {
+  const o = online!;
+  const lock = o.lock;
+  const err = lock.pulse(now);
+  if (err && !o.ended && (!match.finished || err === 'desync')) netEnded(err);
+  const gate = lock.gate;
+  const waiting = !o.ended && started && (lock.waiting || (gate >= 0 && lock.isReady(gate, 'me')));
+  if (!waiting) waitSince = 0; else if (!waitSince) waitSince = now;
+  const box = byId('net-wait');
+  box.hidden = !(waitSince && now - waitSince > 1000);
+  if (!box.hidden) box.textContent = gate === 0 ? '等对方点「开始比赛」…' : gate === 1 ? '等对方准备好…' : '等待对方…';
+  if (gate === 1 && !lock.isReady(1, 'them') && lock.isReady(1, 'me')) banner.hidden = true;
+}
+/** 联机中断：停赛并显示原因。 */
+function netEnded(err: NetError) {
+  const o = online!;
+  o.ended = true;
+  running = false;
+  o.link.close();
+  byId('net-wait').hidden = true;
+  closeWheel();
+  hideInjury();
+  const s = match.sim.state;
+  byId('outro-title').textContent = '对战中断';
+  byId('final').textContent = `${sides[0].club.short} ${s.score[0]}–${s.score[1]} ${sides[1].club.short}`;
+  byId('final-stats').textContent = netErrors[err];
+  byId('final-pens').hidden = true;
+  byId('again').hidden = true;
+  byId('season-continue').hidden = true;
+  byId('online-exit').hidden = false;
+  byId('intro').hidden = true;
+  byId('prematch').hidden = true;
+  byId('outro').hidden = false;
+  overlay.hidden = false;
+  updateControls();
+}
+/** 主动离开 / 终场回菜单。 */
+function leaveOnline() {
+  if (online) {
+    if (!online.ended) online.lock.leave(performance.now());
+    const link = online.link;
+    setTimeout(() => link.close(), 300); // 让「离开」消息先发出去
+  }
+  online = null;
+  me = 0;
+  byId('net-wait').hidden = true;
+  showSeasonScreens();
+  byId('outro').hidden = true;
+  restartQuiet();
+  seasonUI.openMenu();
+}
+/** 回到单人状态（不打开友谊赛页）。 */
+function restartQuiet() {
+  byId('speed').hidden = false;
+  byId('reset').textContent = '重新开始';
+  byId('prematch-deck').hidden = false;
+  byId('prematch-back').textContent = '‹ 赛季主页';
+}
+byId('online-exit').onclick = () => leaveOnline();
 resize();
 camera.resize(measureView());
 syncAll(performance.now());

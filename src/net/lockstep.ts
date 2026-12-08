@@ -29,7 +29,7 @@ export type NetMsg =
   | { k: 'p' }
   | { k: 'bye' };
 
-export type NetError = 'desync' | 'timeout' | 'left' | 'protocol';
+export type NetError = 'desync' | 'timeout' | 'left' | 'closed' | 'protocol';
 
 /** 引擎指纹：固定种子空跑 200 tick 的状态哈希。两边引擎或数据不同就对不上。 */
 export function engineFingerprint(): string {

@@ -3,6 +3,7 @@
 import { clubById, clubs } from '../data/index';
 import { random } from './model';
 import { rngOf } from './season';
+import { ageFactor } from './aging';
 import { addMoney, aiLineupOf, baseCard, cardIn, careerSeed, MAX_SQUAD, MIN_SQUAD, moveCard, ownerOf, squadIds, squadOf } from './career';
 import type { Career, Offer } from './career';
 import { autoCareerLineup } from './manage';
@@ -17,10 +18,11 @@ export function valueOf(overall: number): number {
   for (let o = 60; o > overall; o--) v /= 1.2;
   return Math.max(20, Math.floor(v / 10 + 0.5) * 10);
 }
-/** 一名球员在经营档里的身价：卡面总评 + (等级 − 1)。 */
+/** 一名球员在经营档里的身价：卡面总评（含年龄变化）+ (等级 − 1)，再乘年龄系数（age-v1.md C）。 */
 export function playerValue(c: Career, id: string): number {
   const st = c.players[id];
-  return valueOf(baseCard(id)!.overall + (st ? st.level - 1 : 0));
+  const card = cardIn(c, id);
+  return Math.max(20, round10(valueOf(card.overall + (st ? st.level - 1 : 0)) * ageFactor(card.age ?? 25) / 100));
 }
 const round10 = (v: number) => Math.floor(v / 10 + 0.5) * 10;
 
@@ -67,7 +69,7 @@ export function askPrice(c: Career, id: string): number {
 }
 /** 玩家首发均分（含等级）：用来判断球员肯不肯来（D3）。 */
 export function teamLevel(c: Career): number {
-  return c.lineup.starters.reduce((a, id) => a + baseCard(id)!.overall + (c.players[id]?.level ?? 1) - 1, 0) / 11;
+  return c.lineup.starters.reduce((a, id) => a + cardIn(c, id).overall + (c.players[id]?.level ?? 1) - 1, 0) / 11;
 }
 export const ATTRACT_GAP = 8;
 export function buyProblem(c: Career, id: string): string | null {
@@ -78,7 +80,7 @@ export function buyProblem(c: Career, id: string): string | null {
   if (squadIds(c, c.club).length >= MAX_SQUAD) return `名单已满 ${MAX_SQUAD} 人`;
   if (c.money < askPrice(c, id)) return '经费不足';
   if (!aiCanLose(c, from, id)) return `${clubById(from)!.short}不肯放人（人数不够）`;
-  if (baseCard(id)!.overall > teamLevel(c) + ATTRACT_GAP) return '球员看不上你的球队（总评比你的首发均分高 8 以上）';
+  if (cardIn(c, id).overall > teamLevel(c) + ATTRACT_GAP) return '球员看不上你的球队（总评比你的首发均分高 8 以上）';
   return null;
 }
 export function buy(c: Career, id: string): number {
@@ -104,7 +106,7 @@ export function sellProblem(c: Career, id: string, needWindow = true): string | 
 export const quickSellPrice = (c: Career, id: string) => round10(playerValue(c, id) * 0.75);
 /** 立即出售的买方：名单 < 30 的电脑球队里实力基准与球员总评最接近的（同样接近取档位高的）。 */
 export function quickBuyer(c: Career, id: string): string {
-  const o = baseCard(id)!.overall + (c.players[id]?.level ?? 1) - 1;
+  const o = cardIn(c, id).overall + (c.players[id]?.level ?? 1) - 1;
   const list = clubs.filter(x => x.id !== c.club && squadIds(c, x.id).length < MAX_SQUAD)
     .sort((a, b) => Math.abs(a.base - o) - Math.abs(b.base - o) || a.tier - b.tier);
   return list[0].id;

@@ -55,7 +55,7 @@ type Rng = { rng: number };
 /** 自有球员里总评 + 等级最高的（同分取号码小的）。 */
 export function coreOf(c: Career): string {
   const ids = squadIds(c, c.club);
-  const score = (id: string) => baseCard(id)!.overall + c.players[id].level - 1;
+  const score = (id: string) => cardIn(c, id).overall + c.players[id].level - 1;
   return [...ids].sort((a, b) => score(b) - score(a) || cardIn(c, a).number - cardIn(c, b).number)[0];
 }
 function pickTarget(c: Career, e: EventCard, rng: Rng): string | undefined {
@@ -67,8 +67,8 @@ function pickTarget(c: Career, e: EventCard, rng: Rng): string | undefined {
     case 'starter': return pick(c.lineup.starters.filter(id => fit.includes(id))) ?? pick(fit);
     case 'random': return pick(fit);
     case 'lowest': return [...ids].filter(id => baseCard(id)!.pos !== 'GK')
-      .sort((a, b) => baseCard(a)!.overall - baseCard(b)!.overall || cardIn(c, a).number - cardIn(c, b).number)[0];
-    case 'veteran': return pick(ids.filter(id => baseCard(id)!.overall >= 80));
+      .sort((a, b) => cardIn(c, a).overall - cardIn(c, b).overall || cardIn(c, a).number - cardIn(c, b).number)[0];
+    case 'veteran': return pick(ids.filter(id => cardIn(c, id).overall >= 80));
     default: return undefined;
   }
 }

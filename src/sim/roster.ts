@@ -35,6 +35,8 @@ export interface PlayerRow {
 export interface PlayerCard {
   id: string; club: string; number: number; name: string; short: string; pos: Pos; style: Style;
   attrs: CardAttrs; overall: number; rarity: Rarity; level: number; form: number;
+  /** 年龄（规格 age-v1.md A 节）：数据卡 = 2026/27 赛季年龄；经营里 cardIn 按赛季折算。 */
+  age?: number;
 }
 
 /** 字符串整数哈希（FNV-1a + 混合），返回 0..2^32-1。 */

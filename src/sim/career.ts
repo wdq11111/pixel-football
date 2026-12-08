@@ -3,8 +3,8 @@
 import { clubById, clubs } from '../data/index';
 import type { Club } from '../data/index';
 import { cardById, presetDecks } from './cards';
-import { autoLineup, teamSetup, validateLineup } from './roster';
-import type { Lineup, PlayerCard } from './roster';
+import { autoLineup, makeCard, positions, styles, teamSetup, validateLineup } from './roster';
+import type { Lineup, PlayerCard, Pos, Style } from './roster';
 import { deserializeSeason, mix, newSeason } from './season';
 import type { Season, SeasonLevel } from './season';
 import type { TeamSetup } from './types';
@@ -24,6 +24,8 @@ export interface HistoryEntry { seasonNo: number; outcome: string; champion: str
 export type Prize = { type: 'player'; id: string } | { type: 'tactic'; id: string };
 export interface Offer { id: string; player: string; club: string; amount: number }
 export interface PendingEvent { id: number; target?: string }
+/** 青训新人（规格 age-v1.md B3）：age = 第 season 季时的年龄。 */
+export interface YouthRow { club: string; number: number; name: string; pos: Pos; style: Style; overall: number; age: number; season: number }
 export interface Career {
   version: 1;
   seed: number; club: string; seasonNo: number; money: number;
@@ -46,6 +48,9 @@ export interface Career {
   recentEvents: number[];
   /** 下一场玩家比赛对手教练难度升档（事件 58B）。 */
   leak?: boolean;
+  /** 第 9 步：总评变化过的人（id → 新总评）、青训新人。退役 = 归属 RETIRED。 */
+  ratings?: Record<string, number>;
+  youth?: Record<string, YouthRow>;
 }
 
 // ———————————————————————— 常量（C、H 节） ————————————————————————
@@ -76,6 +81,33 @@ export const allCards = (): PlayerCard[] => [...baseCards.values()];
 export const baseCard = (id: string) => baseCards.get(id);
 export const dataClubOf = (id: string) => baseCards.get(id)!.club;
 export const ownerOf = (c: Career, id: string) => c.owners[id] ?? dataClubOf(id);
+/** 退役球员的「归属」。 */
+export const RETIRED = 'retired';
+export const isRetired = (c: Career, id: string) => c.owners[id] === RETIRED;
+/** 青训新人的卡片（club 记成 'youth'，归属只看 owners）。全局登记，id 带经营种子，不同经营档不会撞。 */
+export function registerYouth(id: string, row: YouthRow) {
+  if (baseCards.has(id)) return;
+  const card = makeCard('youth', { number: row.number, name: row.name, pos: row.pos, overall: row.overall, style: row.style });
+  baseCards.set(id, { ...card, id, club: 'youth', age: row.age });
+}
+const remade = new Map<string, PlayerCard>();
+/** 总评变了的卡：按新总评重新生成属性（同类型、同号码）。 */
+function rated(b: PlayerCard, overall: number): PlayerCard {
+  const key = `${b.id}|${overall}`;
+  let card = remade.get(key);
+  if (!card) {
+    card = { ...makeCard(b.club, { number: b.number, name: b.name, short: b.short, pos: b.pos, overall, style: b.style }), id: b.id, club: b.club, age: b.age };
+    if (remade.size > 5000) remade.clear();
+    remade.set(key, card);
+  }
+  return card;
+}
+/** 本季年龄（A2）：数据卡 = 数据年龄 + (赛季序号 − 1)；青训 = 生成时年龄 + (赛季序号 − 生成季)。 */
+export function ageOf(c: Career, id: string): number {
+  const y = c.youth?.[id];
+  if (y) return y.age + c.seasonNo - y.season;
+  return (baseCards.get(id)!.age ?? 25) + c.seasonNo - 1;
+}
 export const clubIds = clubs.map(x => x.id);
 
 /** 某队当前名单的卡片 id（数据顺序；转入的排在后面，按 id）。 */
@@ -91,11 +123,12 @@ export const freshState = (): PlayerState => ({
 
 /** 一张卡在经营档里的样子：号码、（玩家球队的）等级与状态。 */
 export function cardIn(c: Career, id: string): PlayerCard {
-  const b = baseCards.get(id)!;
+  const raw = baseCards.get(id)!;
+  const r = c.ratings?.[id];
+  const b = r !== undefined && r !== raw.overall ? rated(raw, r) : raw;
   const st = c.players[id];
   const number = c.numbers[id] ?? b.number;
-  if (!st && number === b.number) return b;
-  return { ...b, number, ...(st ? { level: st.level, form: st.form } : {}), club: ownerOf(c, id) };
+  return { ...b, number, ...(st ? { level: st.level, form: st.form } : {}), club: ownerOf(c, id), age: ageOf(c, id) };
 }
 export const squadOf = (c: Career, club: string): PlayerCard[] => squadIds(c, club).map(id => cardIn(c, id));
 export const isPlayerClub = (c: Career, id: string) => ownerOf(c, id) === c.club;
@@ -156,10 +189,10 @@ const aiCache = new Map<string, Lineup>();
 /** 电脑球队阵容：按当前名单自动选阵 + 常用阵型（缓存，名单变了重算）。 */
 export function aiLineupOf(c: Career, club: string): Lineup {
   const ids = squadIds(c, club);
-  const key = `${club}|${ids.join(',')}`;
+  const key = `${club}|${ids.map(id => `${id}:${c.ratings?.[id] ?? ''}`).join(',')}`;
   let l = aiCache.get(key);
   if (!l) {
-    l = autoLineup(ids.map(id => baseCards.get(id)!), clubById(club)!.formation);
+    l = autoLineup(ids.map(id => cardIn(c, id)), clubById(club)!.formation);
     if (aiCache.size > 500) aiCache.clear();
     aiCache.set(key, l);
   }
@@ -223,7 +256,17 @@ function validCareer(c: Career): boolean {
   const season = deserializeSeason(JSON.stringify(c.season), clubIds);
   if (!season || season.club !== c.club) return false;
   if (!isObj(c.owners) || !isObj(c.numbers) || !isObj(c.players)) return false;
-  for (const [id, club] of Object.entries(c.owners)) if (!baseCards.has(id) || !clubIds.includes(club as string)) return false;
+  if (c.youth !== undefined) {
+    if (!isObj(c.youth)) return false;
+    for (const [id, y] of Object.entries(c.youth)) {
+      if (!isObj(y) || !clubIds.includes(y.club) || !intIn(y.number, 1, 99) || !isStr(y.name) || !positions.includes(y.pos)
+        || !(styles[y.pos] as readonly string[]).includes(y.style) || !intIn(y.overall, 45, 95) || !intIn(y.age, 14, 60)
+        || !intIn(y.season, 1, 999)) return false;
+      registerYouth(id, y);
+    }
+  }
+  if (c.ratings !== undefined && !(isObj(c.ratings) && Object.entries(c.ratings).every(([id, v]) => baseCards.has(id) && intIn(v, 45, 95)))) return false;
+  for (const [id, club] of Object.entries(c.owners)) if (!baseCards.has(id) || !(clubIds.includes(club as string) || club === RETIRED)) return false;
   for (const [id, n] of Object.entries(c.numbers)) if (!baseCards.has(id) || !intIn(n, 1, 99)) return false;
   const squad = squadIds(c, c.club);
   if (squad.length < MIN_SQUAD || squad.length > MAX_SQUAD) return false;

@@ -5,6 +5,7 @@ import { tier1 } from './tier1';
 import { tier2 } from './tier2';
 import { tier3 } from './tier3';
 import { tier4 } from './tier4';
+import { ages } from './ages';
 import { autoLineup, makeCard, positions, strHash } from '../sim/roster';
 import type { Lineup, PlayerCard, PlayerRow, Pos, Style } from '../sim/roster';
 import type { Formation } from '../sim/types';
@@ -44,7 +45,8 @@ export function pickSquad(cards: PlayerCard[]): PlayerCard[] {
 
 export const clubs: Club[] = clubInfo.filter(info => sources[info.id]).map(info => {
   const rows = parseRows(sources[info.id], info.base);
-  return { ...info, squad: pickSquad(rows.map(r => makeCard(info.id, r))) };
+  const age = (r: PlayerRow) => ages[info.id]?.[r.name] ?? (r.number > 30 ? 19 : 25 + strHash(r.name) % 7 - 3);
+  return { ...info, squad: pickSquad(rows.map(r => ({ ...makeCard(info.id, r), age: age(r) }))) };
 });
 export const clubById = (id: string) => clubs.find(c => c.id === id);
 export const defaultLineup = (club: Club, formation: Formation = club.formation): Lineup => autoLineup(club.squad, formation);

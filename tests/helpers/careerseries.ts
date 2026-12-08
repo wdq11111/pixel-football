@@ -10,7 +10,8 @@ import { aiFloorsOk } from '../../src/sim/market';
 import { autoCareerLineup } from '../../src/sim/manage';
 import { playerOutcome, currentRound } from '../../src/sim/season';
 
-const ovr = (c: Career, id: string) => baseCard(id)!.overall + (c.players[id]?.level ?? 1) - 1;
+// 第 9 步：总评含年龄变化（cardIn）。
+const ovr = (c: Career, id: string) => cardIn(c, id).overall + (c.players[id]?.level ?? 1) - 1;
 /** 首发均分（含等级）：自动选阵（避开伤停前的完整名单）。 */
 export function starterAverage(c: Career): number {
   const saved = c.lineup;

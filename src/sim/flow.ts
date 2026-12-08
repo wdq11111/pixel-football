@@ -1,5 +1,6 @@
 // 经营流程（规格 career-v1.md B–G 节串起来）：记录一场 → 赛后更新 → 赢球三选一 → 本轮结束掷事件 → 窗口同步；
 // 开赛前的阻塞项；自动经理（测试、经济报告用）。纯逻辑，遵守 src/sim 的确定性禁令。
+import { seasonAging } from './aging';
 import { currentRound, pending, playerOutcome } from './season';
 import type { Result } from './season';
 import { addMoney, newCareer, PARTICIPATION, squadIds, tierBudget } from './career';
@@ -92,6 +93,8 @@ export function nextSeason(c: Career) {
   const s = c.season;
   if (!s.champion) throw new RangeError('赛季还没结束');
   c.history.push({ seasonNo: c.seasonNo, outcome: playerOutcome(s) ?? '—', champion: s.champion });
+  // 第 9 步（age-v1.md B）：成长衰退、退役、青训补人（年龄按刚结束的赛季算）。
+  const aging = seasonAging(c);
   for (const id of squadIds(c, c.club)) {
     const st = c.players[id];
     Object.assign(st, { fitness: 100, injury: 0, ban: 0, yellows: 0, starts: 0, idle: 0, apps: 0, goals: 0 });
@@ -107,4 +110,5 @@ export function nextSeason(c: Career) {
   addMoney(c, Math.floor(tierBudget[clubById(c.club)!.tier] / 2), 'budget', `第 ${c.seasonNo} 季预算`);
   if (lineupProblem(c)) c.lineup = autoCareerLineup(c);
   syncMarket(c);
+  return aging;
 }

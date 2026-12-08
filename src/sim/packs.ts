@@ -49,7 +49,7 @@ function countsOf(c: Career): Counts {
 }
 function canTake(c: Career, counts: Counts, id: string, taken: readonly string[]): boolean {
   const club = ownerOf(c, id);
-  const x = counts.get(club);
+  const x = clubById(club) ? counts.get(club) : undefined; // 退役/别的经营档的青训不算
   if (!x) return false;
   const gone = [...taken.filter(t => baseCard(t) && ownerOf(c, t) === club), id].map(t => baseCard(t)!.pos);
   const pos = baseCard(id)!.pos;

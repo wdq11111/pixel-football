@@ -68,7 +68,7 @@ export const cards: readonly Card[] = [
     '30 秒内前插时机更好，能看穿越位陷阱，多打身后球。'),
   sustained('overlap', '套边传中', 42, 3, { fullbacks: 1, wide: 0.5 },
     '30 秒内控球时边后卫套上助攻。'),
-  sustained('false_nine', '伪九号', 43, 3, { falseNine: 0.6, passing: 6, vision: 6, dribbling: 6, shooting: 4 },
+  sustained('false_nine', '伪九号', 43, 3, { falseNine: 0.9, passing: 6, vision: 6, dribbling: 6, shooting: 4 },
     '30 秒内本方半场组织时中锋回撤接应，全队传控更好。'),
   {
     id: 'back_three', name: '三中卫变阵', art: '44-三中卫变阵.png', cost: 3, kind: 'formation', durationTicks: T,

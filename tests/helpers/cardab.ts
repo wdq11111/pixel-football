@@ -2,8 +2,11 @@
 import { cards } from '../../src/sim/cards';
 import type { Card, CardId } from '../../src/sim/cards';
 import { ENERGY_MAX, Match } from '../../src/sim/match';
-import type { Team } from '../../src/sim/index';
+import type { Rules, Team } from '../../src/sim/index';
 import { Recorder, aggregate } from './metrics';
+
+/** 第 8 步抽查用：给 A/B 的比赛加引擎规则（默认不加，与第 2–7 步一致）。 */
+export const abOptions: { rules?: Rules } = {};
 
 const filler: CardId[] = ['high_press', 'low_block', 'possession_play', 'long_ball', 'wing_play', 'half_space',
   'all_out', 'offside_trap', 'rally_cry'];
@@ -27,7 +30,7 @@ function runOne(card: Card, withCard: boolean, seeds: number) {
   const list = [];
   let formationOk = true;
   for (let seed = 1; seed <= seeds; seed++) {
-    const m = new Match({ seed, decks: [deckWith(card.id), deckWith('offside_trap')], coaches: [null, null] });
+    const m = new Match({ seed, decks: [deckWith(card.id), deckWith('offside_trap')], coaches: [null, null], ...abOptions });
     const oneshot = card.kind === 'oneshot';
     const start = oneshot ? 0 : 600, end = oneshot ? m.sim.state.halfTicks * 2 : 1200;
     advanceTo(m, start);

@@ -30,15 +30,21 @@ export function recentPossession(match: Match, team: Team) {
   return own + opp ? own / (own + opp) : 0.5;
 }
 
-/** 第 8 步（injury-penalty-v1.md C3）：场上有伤员且还有名额 → 马上换（门将换门将，否则同位置优先、体能最高）。 */
+/** 第 8 步（injury-penalty-v1.md C3）：场上有伤员且还有名额 → 马上换（门将换门将，否则挑伤员位置对应属性最好的替补）。 */
 export function injurySub(match: Match, team: Team): MatchCommand | null {
   if (match.state.sides[team].subsUsed >= 5) return null;
   const players = match.sim.state.players;
   const out = players.find(p => p.team === team && p.onPitch && p.injured);
   if (!out) return null;
   const keeper = out.role === 'GK';
+  // 替补在引擎里都记成 MF，按伤员位置看对应属性挑最像的人。
+  const keys: Record<string, (keyof Player['attributes'])[]> = {
+    GK: ['goalkeeping'], DF: ['defending', 'tackling'], DM: ['tackling', 'passing'], MF: ['passing', 'vision'],
+    AM: ['dribbling', 'vision'], FW: ['shooting', 'dribbling'],
+  };
+  const fit = (p: Player) => keys[out.role].reduce((a, k) => a + p.attributes[k], 0);
   const bench = players.filter(p => p.team === team && !p.used && !p.onPitch && !p.sentOff && p.goalkeeper === keeper)
-    .sort((a, b) => Number(b.role === out.role) - Number(a.role === out.role) || b.energy - a.energy || a.id - b.id);
+    .sort((a, b) => fit(b) - fit(a) || b.energy - a.energy || a.id - b.id);
   const into = bench.find(p => match.canSubstitute(team, out.id, p.id).ok);
   return into ? { team, tick: match.tick, type: 'substitute', outPlayerId: out.id, inPlayerId: into.id } : null;
 }

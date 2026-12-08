@@ -115,3 +115,12 @@ console.assert(hashMatch(rerun) === hashMatch(match));
 - 音效：`src/game/audio.ts`（Web Audio 合成，`sfx.play(name)`、`sfx.ambient(on, intensity)`、`renderSound` 离线渲染），开关存 `pf-sound`。
 - 动效：`src/game/motion.ts`（`animate` 用 Web Animations API，`rollNumber` 数字滚动）+ `game.dev.html` 里的 CSS；`prefers-reduced-motion: reduce` 时全部关闭。
 - 检查：`npm test`（新增 `polish-engine`、`polish-balance`、`polish-difficulty`）；`npm run step7 -- balance` 出 `reports/step7/balance.txt`；`npm run polish-check`（离线 Chromium，音效 + 动效）结果 `reports/step7/polish-check.txt`。
+
+## 第 8 步：比赛中的伤病与点球
+
+规格见 `docs/specs/injury-penalty-v1.md`。
+
+- 引擎 v1.2（`src/sim/index.ts`）：可选输入 `Options.rules = { penalties, injuries, autoSub }`，不给时与 v1.1 逐位一致（金标准不变）。游戏里用 `GAME_RULES`；后台/自动模拟用 `BACKGROUND_RULES`（`season.ts`，多了引擎自动换伤员）。数值在 `PENALTY`、`INJURY`。点球结果和伤病只用第二随机数流 `state.rng2`。
+- 新事件：`penalty`（重开，player = 罚球人）、`injury`、`drop_ball`（非接触伤病停表后的坠球）；点球射门和点球进球带 `reason: 'penalty'`；`Player.injured`。
+- 比赛层：`MatchOptions.rules`；`coach.ts` 的 `injurySub`（电脑马上换伤员，玩家的「换上 X」提示用同一规则）。经营：`Result.detail.injured`，`manage.ts` 的 `POST_MATCH_INJURY`。
+- 检查：`npm test`（新增 `injury-penalty`、`injury-career`）；`npm run step8-check`（离线 Chromium：点球横幅、伤病提示与一键换人、重放一致），结果 `reports/step8/injury-check.txt`。

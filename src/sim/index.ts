@@ -177,7 +177,7 @@ export class Simulation {
     const s = this.state;
     let taker: Player | undefined;
     for (const q of s.players) {
-      if (!q.onPitch || q.team !== team || q.role === 'GK') continue;
+      if (!q.onPitch || q.team !== team || q.role === 'GK' || q.injured) continue;
       if (!taker || q.attributes.shooting > taker.attributes.shooting ||
           (q.attributes.shooting === taker.attributes.shooting && q.number < taker.number)) taker = q;
     }

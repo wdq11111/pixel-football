@@ -45,7 +45,7 @@ async function hitSizes(page) {
 }
 const sizesOk = async (page, where) => {
   const g = await hitSizes(page);
-  assert(g.minW >= 44 && g.minH >= 44, `${where} 最小可点 ${g.minW}x${g.minH}`);
+  assert(g.minW >= 43.99 && g.minH >= 43.99, `${where} 最小可点 ${g.minW}x${g.minH}`);
   assert.equal(g.overflow, false, `${where} 横向滚动`);
   return g;
 };

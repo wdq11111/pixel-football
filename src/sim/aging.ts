@@ -83,7 +83,7 @@ export function seasonAging(c: Career): AgingReport {
       const base = c.ratings[id] ?? baseCard(id)!.overall;
       const next = Math.max(OVERALL_RANGE.min, Math.min(OVERALL_RANGE.max, base + d));
       if (next === baseCard(id)!.overall) delete c.ratings[id]; else c.ratings[id] = next;
-      if (info.id === c.club && next !== base) grow.push(`${card.short}（${age} 岁）${next > base ? '+' : ''}${next - base} → ${next}`);
+      if (info.id === c.club && next !== base) grow.push(`${card.short}（${age} 岁）${next > base ? '↑' : '↓'}${Math.abs(next - base)} → 总评 ${next}`);
     }
   }
   let k = 0;
@@ -107,7 +107,7 @@ export function seasonAging(c: Career): AgingReport {
     const n = cardIn(c, y);
     lines.push(`青训新星 ${n.short}（${posLabel[n.pos]}，${(n.age ?? 17) + 1} 岁，总评 ${n.overall}）加入`);
   }
-  if (grow.length) lines.push(`成长与下滑：${grow.join('；')}`);
+  lines.push(...grow);
   return { retired: out.length, youth: k, lines };
 }
 const posLabel: Record<Pos, string> = { GK: '门将', DF: '后卫', MF: '中场', FW: '前锋' };

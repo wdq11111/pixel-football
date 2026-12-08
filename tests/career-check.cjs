@@ -248,6 +248,9 @@ async function tabs(page, where, shots) {
     await page.screenshot({ path: path.join(out, 'end.png') });
     const cEnd = await career(page);
     await page.locator('#end-next').click();
+    // 第 9 步：先弹「退役与青训」，确认后进抽签。
+    assert((await waitDialog(page)).includes('退役与青训'));
+    await confirmDialog(page);
     const cNext = await career(page);
     assert.equal(cNext.seasonNo, 2);
     assert.equal(cNext.history.length, 1);

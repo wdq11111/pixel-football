@@ -24,7 +24,8 @@
     "career-check": "npm run build && node --import tsx tests/career-check.cjs",
     "step7": "node --import tsx scripts/step7.ts",
     "polish-check": "npm run build && node --import tsx tests/polish-check.cjs",
-    "step8-check": "npm run build && node --import tsx tests/injury-check.cjs"
+    "step8-check": "npm run build && node --import tsx tests/injury-check.cjs",
+    "step9-check": "npm run build && node --import tsx tests/age-check.cjs"
   },
   "devDependencies": {
     "@types/node": "22.15.30",

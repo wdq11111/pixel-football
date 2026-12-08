@@ -395,7 +395,7 @@ export function initSeasonUI(api: Api) {
     const w = windowOf(c);
     const t = el('table', 'squad-table');
     const head = el('tr');
-    for (const [h, cls] of [['号', ''], ['球员', 'tl'], ['位置', 'px'], ['总评', ''], ['状态', ''], ['体能', ''], ['', ''], ['出场', 'px'], ['进球', 'px'], ['黄牌', 'px'], ['身价', ''], ['', '']]) head.append(el('th', cls, h));
+    for (const [h, cls] of [['号', ''], ['球员', 'tl'], ['位置', 'px'], ['年龄', 'px'], ['总评', ''], ['状态', ''], ['体能', ''], ['', ''], ['出场', 'px'], ['进球', 'px'], ['黄牌', 'px'], ['身价', ''], ['', '']]) head.append(el('th', cls, h));
     t.append(head);
     const squad = squadOf(c, c.club).sort((a, b) => ['GK', 'DF', 'MF', 'FW'].indexOf(a.pos) - ['GK', 'DF', 'MF', 'FW'].indexOf(b.pos) || ovr(b) - ovr(a));
     for (const p of squad) {
@@ -407,7 +407,7 @@ export function initSeasonUI(api: Api) {
       const bar = el('i'); const fill = el('b'); fill.style.width = st.fitness + '%';
       fill.style.background = st.fitness >= 80 ? '#63AE18' : st.fitness >= 60 ? '#F9D930' : '#F63226';
       bar.append(fill); fit.append(bar, el('span', '', String(st.fitness)));
-      tr.append(el('td', '', String(p.number)), el('td', 'tl', p.name), el('td', 'px', posName[p.pos]),
+      tr.append(el('td', '', String(p.number)), el('td', 'tl', p.name), el('td', 'px', posName[p.pos]), el('td', 'px age', String(p.age ?? '')),
         el('td', '', st.level > 1 ? `${p.overall}+${st.level - 1}` : String(p.overall)),
         el('td', st.form > 0 ? 'up' : st.form < 0 ? 'down' : '', formArrow(st.form)), fit,
         el('td', 'tag', why === 'injury' ? `伤 ${st.injury}` : why === 'ban' ? `停 ${st.ban}` : ''),
@@ -475,16 +475,17 @@ export function initSeasonUI(api: Api) {
       sel('pos', [['all', '全部位置'], ['GK', '门将'], ['DF', '后卫'], ['MF', '中场'], ['FW', '前锋']]),
       sel('rarity', [['all', '全部稀有度'], ['legend', '传奇卡'], ['gold', '金卡'], ['silver', '银卡'], ['bronze', '铜卡']]),
       sel('tier', [['all', '全部档位'], ['1', '第 1 档'], ['2', '第 2 档'], ['3', '第 3 档'], ['4', '第 4 档']]),
-      sel('sort', [['overall', '按总评'], ['price', '按要价'], ['cheap', '要价从低到高']]),
+      sel('sort', [['overall', '按总评'], ['price', '按要价'], ['cheap', '要价从低到高'], ['young', '年龄从小到大']]),
     );
     nodes.push(filters);
     let list = marketList(c).filter(e => (market.pos === 'all' || e.card.pos === market.pos)
       && (market.rarity === 'all' || e.card.rarity === market.rarity) && (market.tier === 'all' || String(club(e.club).tier) === market.tier));
     list = list.sort((a, b) => market.sort === 'overall' ? b.card.overall - a.card.overall || a.price - b.price
+      : market.sort === 'young' ? (a.card.age ?? 0) - (b.card.age ?? 0) || b.card.overall - a.card.overall
       : market.sort === 'price' ? b.price - a.price : a.price - b.price);
     const t = el('table', 'squad-table market');
     const head = el('tr');
-    for (const [h, cls] of [['球员', 'tl'], ['球队', ''], ['位置', 'px'], ['总评', ''], ['稀有度', 'px'], ['要价', ''], ['', '']]) head.append(el('th', cls, h));
+    for (const [h, cls] of [['球员', 'tl'], ['球队', ''], ['位置', 'px'], ['年龄', 'px'], ['总评', ''], ['稀有度', 'px'], ['要价', ''], ['', '']]) head.append(el('th', cls, h));
     t.append(head);
     for (const e of list.slice(0, 60)) {
       const tr = el('tr');
@@ -494,7 +495,7 @@ export function initSeasonUI(api: Api) {
       b.dataset.buy = e.card.id;
       b.disabled = !!problem || busy;
       if (problem) b.title = problem;
-      tr.append(el('td', 'tl', e.card.name), el('td', '', club(e.club).short), el('td', 'px', posName[e.card.pos]),
+      tr.append(el('td', 'tl', e.card.name), el('td', '', club(e.club).short), el('td', 'px', posName[e.card.pos]), el('td', 'px age', String(e.card.age ?? '')),
         el('td', '', String(e.card.overall)), el('td', 'px', rarityName[e.card.rarity]), el('td', '', `${moneyText(e.price)}${e.starter ? ' ★' : ''}`));
       const act = el('td'); act.append(b); tr.append(act);
       t.append(tr);
@@ -505,8 +506,8 @@ export function initSeasonUI(api: Api) {
   }
   function confirmBuy(id: string, price: number) {
     const c = career!;
-    const p = baseCard(id)!;
-    dialog(`买入 ${p.name}？`, [el('p', '', `${club(p.club).name} · ${posName[p.pos]} · 总评 ${p.overall} · 要价 ${moneyText(price)}`)], [['取消', () => {}], ['确认买入', () => {
+    const p = cardIn(c, id);
+    dialog(`买入 ${p.name}？`, [el('p', '', `${club(p.club).name} · ${posName[p.pos]} · ${p.age} 岁 · 总评 ${p.overall} · 要价 ${moneyText(price)}`)], [['取消', () => {}], ['确认买入', () => {
       try { buy(c, id); save(); toast(`签下 ${p.name}`); } catch (e) { toast((e as Error).message); }
       renderHub();
     }]]);
@@ -810,10 +811,15 @@ export function initSeasonUI(api: Api) {
   byId('end-next').onclick = () => {
     const c = career!;
     if (c.pending.reward) chooseReward(c, -1);
-    nextSeason(c);
+    const aging = nextSeason(c);
     tab = 'table';
     save();
-    openDraw();
+    // 第 9 步（age-v1.md E）：新赛季先看退役与青训、成长与下滑，再看抽签。
+    const lines = aging.lines.length ? aging.lines : ['本队没有人退役。'];
+    const rep = el('div', 'report');
+    rep.id = 'aging-report';
+    for (const line of lines) rep.append(el('p', /退役|↓/.test(line) ? 'bad' : /青训|↑/.test(line) ? 'good' : '', line));
+    dialog(`第 ${c.seasonNo} 季 · 退役与青训`, [el('p', 'note', `全世界本季 ${aging.retired} 人退役，各队用青训新人补上。球员都长了一岁。`), rep], [['看抽签', () => openDraw()]]);
   };
   byId('end-again').onclick = () => openNew(me());
   byId('end-menu').onclick = () => openMenu();

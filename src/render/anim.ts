@@ -7,6 +7,7 @@ import { RUN_STRIDE, actionSpecs } from './sprites';
 import type { Action } from './sprites';
 
 export const RUN_SPEED = 0.5, FACE_SPEED = 0.6, TURN_TICKS = 3, CELEBRATE_TICKS = 50, CELEBRATE_RADIUS = 15, FALL_HOLD = 10;
+const INJURY_HOLD = 30;
 const priority: Partial<Record<Action, number>> = { celebrate: 0.5, pass: 1, shoot: 2, tackle: 3, fall: 4, save: 5 };
 const DT = 0.05;
 
@@ -91,6 +92,10 @@ export class Animator {
         const q = players[e.player], p = players[e.other];
         this.start(q.id, 'tackle', vclock, screenDir(p.x - q.x, p.y - q.y));
         this.start(p.id, 'fall', vclock, this.anims[p.id].dir);
+      } else if (e.type === 'injury' && e.player !== undefined && this.anims[e.player]) {
+        // 第 8 步：伤员倒地约 2 秒（规格 injury-penalty-v1.md E 节）。
+        this.start(e.player, 'fall', vclock, this.anims[e.player].dir);
+        this.anims[e.player].until += INJURY_HOLD;
       } else if (e.type === 'goal' && e.team !== undefined) {
         // 进球那一 tick 引擎已把球员拉回开球位置，用上一 tick 的位置判断谁在附近
         let scorer = e.player !== undefined && players[e.player]?.team === e.team ? e.player : -1;

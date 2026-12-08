@@ -1,11 +1,12 @@
 /// <reference types="vite/client" />
 // 等距像素比赛页（规格 iso-pixel-v1.md G、H 节；squad-v1.md F 节）。所有操作走 match.submit；
 // 我方 = 玩家执教的球队（team 0，穿主场），对手 = 教练 AI（team 1）。
-import { DT, formations } from '../sim/index';
+import { DT, GAME_RULES, formations } from '../sim/index';
 import type { Formation, Instruction, Tactics } from '../sim/index';
 import { cardById, cards, presetDecks, validateDeck } from '../sim/cards';
 import type { Card, CardId } from '../sim/cards';
 import type { CoachLevel } from '../sim/coach';
+import { injurySub } from '../sim/coach';
 import { ENERGY_MAX, ENERGY_UNIT, INSTRUCTION_LIMIT, Match, SUB_LIMIT, hashMatch } from '../sim/match';
 import type { MatchCommand } from '../sim/match';
 import { Animator } from '../render/anim';
@@ -46,6 +47,7 @@ const drawer = byId('drawer');
 const overlay = byId('overlay');
 const eventNames: Record<string, string> = {
   goal: '进球', yellow: '黄牌', red: '红牌', substitution: '换人', half_time: '半场结束', full_time: '全场结束',
+  penalty: '点球', injury: '受伤',
 };
 const reasons: Record<string, string> = {
   energy: '能量不够', cooldown: '还在冷却', limit: `同时最多 ${INSTRUCTION_LIMIT} 名球员带指令`, subs: `换人已满 ${SUB_LIMIT} 次`,
@@ -101,6 +103,7 @@ function newMatch() {
     seed: Number.isInteger(value) && value >= 0 && value <= 0xffffffff ? value : 42,
     teams: context ? context.teams : [teamSetup(home.squad, lineups[0]), teamSetup(away.squad, lineups[1])],
     decks: [context ? context.deck : deck, [...presetDecks[level as 'easy' | 'normal' | 'hard']]], coaches: [null, level],
+    rules: GAME_RULES,
   });
 }
 const names = (team: 0 | 1) => sides[team]?.club.short ?? (team ? '电脑' : '我方');
@@ -145,6 +148,33 @@ function message(text: string) {
   if (text) toastTimer = window.setTimeout(() => { toast.hidden = true; }, 2200);
 }
 let toastTimer = 0;
+let penaltyShot = false;
+let flashTimer = 0;
+/** 顶部横幅（复用进球横幅的位置），2.5 秒后收起。 */
+function flashBanner(text: string) {
+  const gb = byId('goal-banner');
+  gb.textContent = text;
+  gb.hidden = false;
+  animate(gb, [{ opacity: 0, transform: 'translate(-50%, -24px)' }, { opacity: 1, transform: 'translate(-50%, 0)' }], 250);
+  clearTimeout(flashTimer);
+  flashTimer = window.setTimeout(() => { if (gb.textContent === text) gb.hidden = true; }, 2500);
+}
+let injuredShown = -1;
+/** 我方球员受伤：提示 + 建议替补一键换人（同位置体能最高，与电脑教练同一规则）。 */
+function showInjury(id: number) {
+  const box = byId('injury');
+  const cmd = injurySub(match, 0);
+  const sub = byId<HTMLButtonElement>('injury-sub');
+  byId('injury-text').textContent = `${who(id)} 受伤了${cmd ? '' : '（换人名额已用完，只能带伤踢）'}`;
+  sub.hidden = !cmd;
+  if (cmd && cmd.type === 'substitute') {
+    sub.textContent = `换上 ${who(cmd.inPlayerId)}`;
+    sub.onclick = () => { submit({ type: 'substitute', outPlayerId: cmd.outPlayerId, inPlayerId: cmd.inPlayerId }); hideInjury(); };
+  }
+  injuredShown = id;
+  box.hidden = false;
+}
+function hideInjury() { byId('injury').hidden = true; injuredShown = -1; }
 let lastWhole = 0;
 function submit(cmd: Cmd) {
   if (match.finished) return false;
@@ -597,6 +627,8 @@ function restart() {
   handSignature = rosterSignature = '';
   closeWheel();
   banner.hidden = true;
+  hideInjury();
+  penaltyShot = false;
   byId('log').replaceChildren();
   byId('outro').hidden = true;
   difficulty.disabled = difficulty2.disabled = seed.disabled = !!context;
@@ -644,7 +676,7 @@ function displayPlayers() {
   return s.players.filter(p => p.onPitch).map(p => {
     const a = prev.players[p.id];
     const far = Math.abs(p.x - a.x) + Math.abs(p.y - a.y) > 4; // 瞬移（开球、换人）不插值
-    return { id: p.id, team: p.team, number: p.number, goalkeeper: p.goalkeeper, label: shortName(p.id),
+    return { id: p.id, team: p.team, number: p.number, goalkeeper: p.goalkeeper, label: shortName(p.id), injured: !!p.injured,
       x: far && !frozen ? p.x : a.x + (p.x - a.x) * k, y: far && !frozen ? p.y : a.y + (p.y - a.y) * k };
   });
 }
@@ -708,11 +740,27 @@ function syncEvents(now: number) {
       // 动效：比分弹跳 + 进球横幅（定格结束滑出）。
       animate(byId('score'), [{ transform: 'scale(1)' }, { transform: 'scale(1.6)' }, { transform: 'scale(.9)' }, { transform: 'scale(1)' }], 600);
       const gb = byId('goal-banner');
-      gb.textContent = `进球！ ${names(e.team!)} ${e.player === undefined ? '' : who(e.player)}`;
+      gb.textContent = `${e.reason === 'penalty' ? '点球破门！' : '进球！'} ${names(e.team!)} ${e.player === undefined ? '' : who(e.player)}`;
       gb.hidden = false;
       animate(gb, [{ opacity: 0, transform: 'translate(-50%, -24px)' }, { opacity: 1, transform: 'translate(-50%, 0)' }], 250);
     }
     else if (e.type === 'save') sfx.play('save');
+    // 第 8 步：点球与伤病（规格 injury-penalty-v1.md E 节）。
+    if (e.type === 'penalty') {
+      sfx.play('whistle');
+      camera.highlight(e.x!, e.y!, 6);
+      flashBanner(`点球！ ${names(e.team!)}${e.player === undefined ? '' : ' · 主罚 ' + who(e.player)}`);
+    }
+    if (e.type === 'shot') penaltyShot = e.reason === 'penalty';
+    else if (penaltyShot && (e.type === 'save' || e.type === 'out' || e.type === 'goal')) {
+      if (e.type === 'save') message(e.success ? '点球被门将抱住！' : '点球被扑出！');
+      if (e.type === 'out') message('点球罚失！');
+      penaltyShot = false;
+    }
+    if (e.type === 'injury') {
+      sfx.play('whistle');
+      if (e.team === 0 && s.players[e.player!].onPitch) showInjury(e.player!);
+    }
     else if (e.type === 'yellow' || e.type === 'red') sfx.play('foul_card');
     else if (e.type === 'kickoff' || e.type === 'foul' || e.type === 'offside') sfx.play('whistle');
     else if (e.type === 'half_time') sfx.play('whistle_long', { count: 2 });
@@ -737,6 +785,7 @@ function syncEvents(now: number) {
 
 function syncAll(now: number) {
   const s = match.sim.state;
+  if (injuredShown >= 0 && !s.players[injuredShown].onPitch) hideInjury();
   byId('score').textContent = s.score.join('–');
   byId('clock').textContent = time(s.clock);
   byId('phase').textContent = { first: '上半场', interval: '中场休息', second: '下半场', finished: '全场结束' }[s.phase];
@@ -924,3 +973,4 @@ camera.resize(measureView());
 syncAll(performance.now());
 updateControls();
 requestAnimationFrame(frame);
+byId('injury-keep').onclick = () => hideInjury();

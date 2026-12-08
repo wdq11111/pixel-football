@@ -5,7 +5,8 @@ import { HOME } from '../../src/sim/season';
 import { currentRound, table } from '../../src/sim/season';
 import { ENGINE_SCALES } from '../../src/sim/roster';
 
-export function polishBalance(leagueSeeds = [101, 202, 303, 404, 707, 808, 909, 1001], fullSeeds = [505, 606]) {
+// 第 8 步：联赛阶段种子从 8 个加到 12 个（10 个赛季样本下第 4 档平均名次的抽样误差约 ±0.4，贴着 25.0 的门槛会随引擎改动来回翻）。
+export function polishBalance(leagueSeeds = [101, 202, 303, 404, 707, 808, 909, 1001, 1111, 1212, 1313, 1414], fullSeeds = [505, 606]) {
   const started = performance.now();
   let games = 0, goals = 0, draws = 0, homeWins = 0, awayWins = 0;
   const p8: number[] = [], p24: number[] = [];

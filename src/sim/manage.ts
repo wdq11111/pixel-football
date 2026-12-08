@@ -23,6 +23,8 @@ export const RECOVERY = 0.75;
 export const MAX_LEVEL = 5;
 export const xpNeed = (level: number) => 10 + 5 * (level - 1);
 const clampForm = (v: number) => Math.max(-2, Math.min(2, v));
+/** 第 8 步：规则开（明细带 injured）时赛后体检概率乘这个系数。 */
+export const POST_MATCH_INJURY = 0.5;
 /** 受伤概率（B3）。 */
 export const injuryChance = (fouled: number, endEnergy: number) => 0.015 + 0.02 * fouled + (endEnergy < 20 ? 0.02 : 0);
 /** 受伤场数（B3）：r、r2 为 [0,1) 随机数。 */
@@ -131,8 +133,12 @@ export function applyMatch(c: Career, f: Fixture, result: Result): string[] {
       // 成长（B5）。
       st.xp += 1 + (started.has(id) ? 1 : 0) + Math.min(3, g) + (won ? 1 : 0);
       // 伤病（B3）：每个上场的人按名单顺序各抽 3 个数（是否受伤、场数两个），保证同一场结果固定。
+      // 第 8 步（injury-penalty-v1.md D）：比赛中受伤必定缺席，场数 +1（2–5 场）；其余人赛后体检概率减半。
       const r0 = random(rng), r1 = random(rng), r2 = random(rng);
-      if (r0 < injuryChance(d.fouled[id] ?? 0, d.energy[id] ?? 100)) {
+      if (d.injured?.includes(id)) {
+        st.injury = Math.max(st.injury, Math.min(5, injuryLength(r1, r2) + 1));
+        lines.push(`${p.short} 比赛中受伤，缺席 ${st.injury} 场`);
+      } else if (r0 < injuryChance(d.fouled[id] ?? 0, d.energy[id] ?? 100) * (d.injured ? POST_MATCH_INJURY : 1)) {
         st.injury = Math.max(st.injury, injuryLength(r1, r2));
         lines.push(`${p.short} 受伤，缺席 ${st.injury} 场`);
       }

@@ -10,7 +10,7 @@ import { ANCHOR_X, ANCHOR_Y, DIGITS, SPRITE_H, SPRITE_W, actionSpecs, actions, b
 import type { Action, Sheet } from '../render/sprites';
 import type { Pose } from '../render/anim';
 
-export interface DrawPlayer { id: number; team: 0 | 1; number: number; goalkeeper: boolean; label?: string; x: number; y: number; pose: Pose }
+export interface DrawPlayer { id: number; team: 0 | 1; number: number; goalkeeper: boolean; label?: string; x: number; y: number; pose: Pose; injured?: boolean }
 export interface DrawBall { x: number; y: number; z: number; roll: number }
 export interface DrawState {
   players: DrawPlayer[]; ball: DrawBall;
@@ -76,6 +76,8 @@ function buildAtlas(sheet: Sheet, look: Look) {
 const SHADOW = pal('#10331B');
 const RING = pal('#F9D930');
 const RING_ORDER = pal('#F08939');
+const CROSS_RED = pal('#F63226');
+const CROSS_WHITE = pal('#FBF6E1');
 const BALL = [pal('#FBF6E1'), pal('#AFBEB6'), pal('#3F4352'), pal('#040612')];
 
 export class Renderer {
@@ -92,6 +94,7 @@ export class Renderer {
   private readonly digits = new Map<string, HTMLCanvasElement[]>();
   private readonly shadow: HTMLCanvasElement;
   private readonly ring: HTMLCanvasElement;
+  private readonly cross: HTMLCanvasElement;
   private readonly ringOrder: HTMLCanvasElement;
   private readonly balls: HTMLCanvasElement[];
   private readonly ballShadow: HTMLCanvasElement;
@@ -119,6 +122,14 @@ export class Renderer {
       }
     });
     this.ring = ring(RING);
+    // 第 8 步：伤员头顶红十字（7×7，白底红十字，只用调色板色）。
+    this.cross = pixelCanvas(7, 7, set => {
+      for (let y = 0; y < 7; y++) for (let x = 0; x < 7; x++) {
+        if ((x === 0 || x === 6) && (y === 0 || y === 6)) continue;
+        const plus = (x === 3 && y >= 1 && y <= 5) || (y === 3 && x >= 1 && x <= 5);
+        set(x, y, plus ? CROSS_RED : CROSS_WHITE);
+      }
+    });
     this.ringOrder = ring(RING_ORDER);
     // 球：4×4，3 帧滚动花纹
     this.balls = [0, 1, 2].map(f => pixelCanvas(4, 4, set => {
@@ -217,6 +228,7 @@ export class Renderer {
           let x = s.x + back.x - (text.length === 2 ? 3 : 1);
           for (const ch of text) { g.drawImage(digits[+ch], x, s.y + back.y); x += 4; }
         }
+        if (p.injured) g.drawImage(this.cross, s.x - 3, s.y - ANCHOR_Y - 2);
       },
     }));
     items.push({ d: depth(b.x, b.y) + 0.001, draw: () => {

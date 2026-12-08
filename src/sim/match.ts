@@ -6,7 +6,7 @@ import { cardById, validateDeck } from './cards';
 import type { Card, CardId } from './cards';
 import { coachCommands } from './coach';
 import type { CoachLevel } from './coach';
-import type { Command, Effects, Formation, Instruction, Mean, Player, State, Tactics, Team, TeamSetup } from './types';
+import type { Command, Effects, Formation, Instruction, Mean, Player, Rules, State, Tactics, Team, TeamSetup } from './types';
 import { attributes } from './types';
 
 export const ENERGY_UNIT = 200;
@@ -26,6 +26,8 @@ export interface MatchOptions {
   coaches?: readonly [CoachLevel | null, CoachLevel | null];
   /** 第 7 步难度加成（规格 polish-v1.md C2）：哪一队吃电脑难度加成。不给时 = 对面是玩家（coach null）的电脑队。 */
   boost?: readonly [boolean, boolean];
+  /** 第 8 步引擎规则（规格 injury-penalty-v1.md）：点球、比赛中伤病。不给时与 v1.1 一致。换伤员由教练/玩家负责，不用 autoSub。 */
+  rules?: Rules;
 }
 
 /** C2：电脑难度加成（引擎点数，全部属性，体能除外）。 */
@@ -85,9 +87,10 @@ export class Match {
     }
     this.coaches = [coaches[0], coaches[1]];
     this.options = copy({ ...options, coaches: this.coaches });
-    const { seed, minutes, means, teams } = options;
+    const { seed, minutes, means, teams, rules } = options;
     this.sim = new Simulation({
       seed, ...(minutes === undefined ? {} : { minutes }), ...(means ? { means } : {}), ...(teams ? { teams } : {}),
+      ...(rules ? { rules: { ...rules, autoSub: [false, false] as const } } : {}),
     });
     const boost = options.boost ?? [coaches[1] === null, coaches[0] === null];
     for (const team of [0, 1] as const) {

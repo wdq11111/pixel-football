@@ -30,6 +30,19 @@ export function recentPossession(match: Match, team: Team) {
   return own + opp ? own / (own + opp) : 0.5;
 }
 
+/** 第 8 步（injury-penalty-v1.md C3）：场上有伤员且还有名额 → 马上换（门将换门将，否则同位置优先、体能最高）。 */
+export function injurySub(match: Match, team: Team): MatchCommand | null {
+  if (match.state.sides[team].subsUsed >= 5) return null;
+  const players = match.sim.state.players;
+  const out = players.find(p => p.team === team && p.onPitch && p.injured);
+  if (!out) return null;
+  const keeper = out.role === 'GK';
+  const bench = players.filter(p => p.team === team && !p.used && !p.onPitch && !p.sentOff && p.goalkeeper === keeper)
+    .sort((a, b) => Number(b.role === out.role) - Number(a.role === out.role) || b.energy - a.energy || a.id - b.id);
+  const into = bench.find(p => match.canSubstitute(team, out.id, p.id).ok);
+  return into ? { team, tick: match.tick, type: 'substitute', outPlayerId: out.id, inPlayerId: into.id } : null;
+}
+
 function substitution(match: Match, team: Team, level: CoachLevel, minute: number): MatchCommand | null {
   const rule = level === 'hard' ? [50, 0.6] : level === 'easy' ? [70, 0.45] : [55, 0.55];
   if (minute < rule[0] || match.state.sides[team].subsUsed >= 5) return null;
@@ -72,7 +85,10 @@ function score(match: Match, team: Team, card: Card, minute: number, diff: numbe
 
 export function coachCommands(match: Match, team: Team, level: CoachLevel): MatchCommand[] {
   const s = match.sim.state;
-  if ((s.tick + team * 25) % interval[level] !== 0 || s.phase === 'finished') return [];
+  if (s.phase === 'finished') return [];
+  const hurt = injurySub(match, team);
+  if (hurt) return [hurt];
+  if ((s.tick + team * 25) % interval[level] !== 0) return [];
   const minute = s.clock / 60;
   const diff = s.score[team] - s.score[1 - team];
   const commands: MatchCommand[] = [];

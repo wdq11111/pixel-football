@@ -295,6 +295,11 @@
   .rank-arrow.up { color: #8CD36B; } .rank-arrow.down { color: #F2836B; }
   @keyframes arrowIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
   #hand .card:not(.poor) { box-shadow: 0 0 0 2px #FCEAA6, 0 0 8px #FCEAA699; }
+  #injury { position: fixed; left: 50%; top: 110px; transform: translateX(-50%); z-index: 31; display: flex; gap: 8px; align-items: center;
+    background: rgba(4, 6, 18, .94); border: 2px solid #F63226; padding: 6px 10px; color: #FBF6E1; font-size: 14px; max-width: 92vw; flex-wrap: wrap; justify-content: center; }
+  #injury[hidden] { display: none; }
+  #injury button { min-height: 44px; min-width: 44px; padding: 0 12px; font: inherit; }
+  #injury-sub { background: #F63226; color: #FBF6E1; border: 0; }
   #goal-banner { position: fixed; left: 50%; top: 64px; transform: translateX(-50%); z-index: 30; pointer-events: none;
     background: #2D1D22; color: #FCEAA6; border: 2px solid #FCEAA6; border-radius: 8px; padding: 8px 18px; font-size: 20px; font-weight: 700; white-space: nowrap; }
   .fly-card { position: fixed; z-index: 40; pointer-events: none; margin: 0; }
@@ -323,6 +328,7 @@
 <p id="banner" hidden></p>
 <p id="goal-banner" role="status" hidden></p>
 <p id="toast" hidden></p>
+<div id="injury" role="alertdialog" hidden><span id="injury-text"></span><button id="injury-sub" type="button"></button><button id="injury-keep" type="button">继续踢</button></div>
 <div id="wheel" hidden></div>
 <div id="cardbar">
   <div class="energy"><span>能量</span><div id="energy-cells"></div><span id="energy-text">4.0 / 10</span></div>

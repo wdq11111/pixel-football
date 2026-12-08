@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { Simulation, hashState } from '../src/sim/index';
 import { clubById } from '../src/data/index';
 import { autoLineup, teamSetup } from '../src/sim/roster';
-import { resultFromState, shootout, shootoutFromState, shootoutScore, simulateGame } from '../src/sim/season';
+import { resultFromState, shootout, shootoutFromState, shootoutScore, simulateGame, BACKGROUND_RULES } from '../src/sim/season';
 import type { Shootout } from '../src/sim/season';
 
 const even: [number[], number[]] = [[70, 68, 66, 64, 62, 60, 58, 56, 54, 52, 40], [70, 68, 66, 64, 62, 60, 58, 56, 54, 52, 40]];
@@ -62,7 +62,7 @@ test('验收 6：后台单场与直接跑引擎一致；结果字段正确；点
   const setups = [teamSetup(h.squad, lineups[0]), teamSetup(a.squad, lineups[1])] as const;
   const ids = [[...lineups[0].starters, ...lineups[0].bench], [...lineups[1].starters, ...lineups[1].bench]] as const;
   const bg = simulateGame(123, setups, ids, () => true);
-  const sim = new Simulation({ seed: 123, teams: setups });
+  const sim = new Simulation({ seed: 123, teams: setups, rules: BACKGROUND_RULES });
   while (sim.state.phase !== 'finished') sim.step();
   assert.equal(bg.hash, hashState(sim.state));
   assert.deepEqual(bg.result.score, sim.state.score);

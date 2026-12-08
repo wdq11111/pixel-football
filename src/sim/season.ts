@@ -1,9 +1,9 @@
 // 欧冠赛季（规格 season-v1.md）：抽签、排赛程、积分榜、后台模拟、点球大战、淘汰赛、赛季推进、存档。
 // 纯逻辑，遵守 src/sim 的确定性禁令（不碰 DOM、不用随机数和时间函数、不用三角/指数函数）。
-import { Simulation, hashState } from './index';
+import { GAME_RULES, Simulation, hashState } from './index';
 import { clamp, random } from './model';
 import { strHash } from './roster';
-import type { State, Team, TeamSetup } from './types';
+import type { Rules, State, Team, TeamSetup } from './types';
 
 // ———————————————————————— 抽签（B1、B2） ————————————————————————
 
@@ -164,6 +164,8 @@ export interface Detail {
   reds: string[];
   /** 被犯规次数。 */
   fouled: Record<string, number>;
+  /** 第 8 步：比赛中受伤的人（规则开时总有这个字段，可能为空）。 */
+  injured?: string[];
 }
 export interface Row {
   id: string; played: number; won: number; drawn: number; lost: number; gf: number; ga: number; gd: number; pts: number;
@@ -284,7 +286,8 @@ export function resultFromState(state: State, ids: readonly [readonly string[], 
 export function detailFromState(state: State, ids: readonly string[], t: Team, side: 0 | 1): Detail {
   const card = (pid: number) => ids[pid % 18] ?? '';
   const mine = state.players.filter(p => p.team === t && p.used);
-  const d: Detail = { side, played: [], started: [], energy: {}, yellows: {}, reds: [], fouled: {} };
+  const d: Detail = { side, played: [], started: [], energy: {}, yellows: {}, reds: [], fouled: {},
+    ...(state.rules?.injuries ? { injured: [] } : {}) };
   for (const p of mine) {
     const id = card(p.id);
     d.played.push(id);
@@ -298,6 +301,7 @@ export function detailFromState(state: State, ids: readonly string[], t: Team, s
     if (e.type === 'foul' && e.team !== t && e.other !== undefined && Math.floor(e.other / 18) === t) {
       const id = card(e.other); d.fouled[id] = (d.fouled[id] ?? 0) + 1;
     }
+    if (e.type === 'injury' && e.team === t) d.injured?.push(card(e.player));
   }
   return d;
 }
@@ -328,9 +332,12 @@ export function playerSetups(f: Pick<Fixture, 'round'>, playerHome: boolean, pla
   return playerHome ? [h, a] : [a, h];
 }
 
+/** 第 8 步：游戏里的后台/自动模拟都开点球和伤病，没有教练所以由引擎自动换伤员。 */
+export const BACKGROUND_RULES: Rules = { ...GAME_RULES, autoSub: [true, true] };
 export function simulateGame(seed: number, setups: readonly [TeamSetup, TeamSetup],
-  ids: readonly [readonly string[], readonly string[]], pens?: (score: [number, number]) => boolean, detailTeam?: Team) {
-  const sim = new Simulation({ seed, teams: setups });
+  ids: readonly [readonly string[], readonly string[]], pens?: (score: [number, number]) => boolean, detailTeam?: Team,
+  rules: Rules | null = BACKGROUND_RULES) {
+  const sim = new Simulation({ seed, teams: setups, ...(rules ? { rules } : {}) });
   while (sim.state.phase !== 'finished') sim.step();
   return { result: resultFromState(sim.state, ids, 0, pens, detailTeam), hash: hashState(sim.state) };
 }
@@ -528,7 +535,7 @@ function validResult(r: unknown): boolean {
     const strs = (v: unknown) => Array.isArray(v) && v.every(isStr);
     const nums = (v: unknown) => !!v && typeof v === 'object' && Object.values(v as object).every(isInt);
     if (!d || (d.side !== 0 && d.side !== 1) || !strs(d.played) || !strs(d.started) || !strs(d.reds)
-      || !nums(d.energy) || !nums(d.yellows) || !nums(d.fouled)) return false;
+      || !nums(d.energy) || !nums(d.yellows) || !nums(d.fouled) || (d.injured !== undefined && !strs(d.injured))) return false;
   }
   return true;
 }

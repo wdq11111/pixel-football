@@ -5,7 +5,7 @@ import {
 import { attributes, tacticEffects } from './types';
 import type {
   Attribute, Command, Effects, EventType, Level, MatchEvent, Options, Player,
-  RestartKind, State, Team, TacticEffect,
+  RestartKind, Rules, State, Team, TacticEffect,
 } from './types';
 export { DT, X, Y, POST, direction, formations, generateTeam, hashState } from './model';
 export type * from './types';
@@ -18,7 +18,7 @@ const validTactic = {
   style: ['possession', 'counter', 'direct'],
 };
 const effectKeys = [...attributes, ...tacticEffects] as const;
-const restartKinds: RestartKind[] = ['kickoff', 'throw_in', 'goal_kick', 'corner', 'free_kick', 'indirect_free_kick'];
+const restartKinds: RestartKind[] = ['kickoff', 'throw_in', 'goal_kick', 'corner', 'free_kick', 'indirect_free_kick'];  // 点球、坠球不触发战术卡
 const GRAVITY = 9.81;
 const FRICTION = 3.5;
 const fatigue = (p: Player) => 0.78 + 0.22 * Math.min(1, p.energy * 2);
@@ -26,6 +26,14 @@ const fatigue = (p: Player) => 0.78 + 0.22 * Math.min(1, p.energy * 2);
 // A3：进球后至少等 GOAL_PAUSE tick 再开球，最多再等 KICKOFF_WAIT tick 让球员回到本方半场。
 export const GOAL_PAUSE = 60;
 export const KICKOFF_WAIT = 140;
+// 引擎 v1.2（规格 injury-penalty-v1.md）：只在 Options.rules 打开时生效。
+// PENALTY.boxFoul = 禁区内对抗犯规概率倍数；spot = 点球点离底线；wait = 清空禁区最多再等的 tick。
+export const PENALTY = { boxFoul: 2, spot: 11, wait: 100, xg: 0.76, saveShare: 0.7 };
+// INJURY.foul = 被犯规受伤概率；base = 非接触每次检查的基础概率（× (1.5 − 体能)）；penalty = 伤员属性下降；treat = 治疗停表 tick。
+export const INJURY = { foul: 0.06, base: 0.00008, penalty: 20, treat: 50, every: 20 };
+/** 游戏里所有比赛用的规则（玩家那场由比赛层/教练换人，后台比赛加 autoSub）。 */
+export const GAME_RULES: Rules = { penalties: true, injuries: true };
+const BOX = { depth: 16.5, half: 20.16 };
 export const SET_PIECE = { parryOut: 0.6, blockOut: 0.5, boxOut: 0.5, wideTouch: 0.45, tackleOut: 0.8, interceptOut: 0.7, passOut: 1, clearOut: 0.35, wing: 16 };
 
 export class Simulation {
@@ -39,11 +47,11 @@ export class Simulation {
   private readonly secondDistance = [0, 0];
 
   constructor(options: Options) {
-    const { seed, minutes = 6, means = [65, 65], teams } = options;
+    const { seed, minutes = 6, means = [65, 65], teams, rules } = options;
     if (!Number.isFinite(minutes) || minutes < 5 || minutes > 8) throw new RangeError('Invalid duration');
     const home = teams ? buildTeam(teams[0], 0) : generateTeam(seed, 0, means[0]);
     const away = teams ? buildTeam(teams[1], 1) : generateTeam(seed, 1, means[1]);
-    this.initial = copy(teams ? { seed, minutes, means, teams } : { seed, minutes, means });
+    this.initial = copy({ seed, minutes, means, ...(teams ? { teams } : {}), ...(rules ? { rules } : {}) });
     this.state = {
       seed, halfTicks: Math.floor(minutes * 600 + 0.5), tick: 0, clock: 0,
       rng: (seed ^ 0x78d478a9) >>> 0 || 1, phase: 'first', players: [...home, ...away],
@@ -55,6 +63,10 @@ export class Simulation {
       score: [0, 0], totals: [totals(), totals()], events: [], restart: null,
       entry: null, gainTick: 0, controlTeam: null, opens: 0, nextDuel: 0,
     };
+    if (rules) {
+      this.state.rules = copy(rules);
+      this.state.rng2 = (seed ^ 0x2545f491) >>> 0 || 1;
+    }
     this.state.opens = random(this.state) < 0.5 ? 0 : 1;
     this.kickoff(this.state.opens);
   }
@@ -108,7 +120,112 @@ export class Simulation {
     // counter：抢回球后 85 + 60·counter tick 内全队冲刺（pace/acceleration +15·counter）。
     const burst = counter && (key === 'pace' || key === 'acceleration') && s.controlTeam === p.team &&
       s.tick - s.gainTick < 85 + 60 * counter ? 15 * counter : 0;
-    return clamp(p.attributes[key] + (s.bonuses[p.team][key] ?? 0) + burst, 0, 99);
+    return clamp(p.attributes[key] + (s.bonuses[p.team][key] ?? 0) + burst - (p.injured ? INJURY.penalty : 0), 0, 99);
+  }
+
+  /** v1.2 第二随机数流：点球结果和伤病只用它，主随机数流在第一次点球/伤病前不受影响。 */
+  private rand2() {
+    const s = this.state;
+    if (s.rng2 === undefined) return random(s);
+    const source = { rng: s.rng2 };
+    const value = random(source);
+    s.rng2 = source.rng;
+    return value;
+  }
+
+  /** p 是否在自己进攻方向的对方禁区里。 */
+  private inBox(p: Player, team: Team = p.team) {
+    const side = direction(team, this.state);
+    return X - p.x * side < BOX.depth && Math.abs(p.y) < BOX.half;
+  }
+
+  /** 比赛中受伤（C 节）：标记、记事件；autoSub 时马上换下（每队最多 5 次）。 */
+  private injure(p: Player) {
+    const s = this.state;
+    if (p.injured || !p.onPitch) return;
+    p.injured = true;
+    this.emit('injury', { team: p.team, player: p.id });
+    if (!s.rules?.autoSub?.[p.team]) return;
+    if (s.events.filter(e => e.type === 'substitution' && e.team === p.team).length >= 5) return;
+    const keeper = p.role === 'GK';
+    const value = (q: Player) => keeper ? q.attributes.goalkeeping
+      : attributes.reduce((a, k) => a + (k === 'goalkeeping' ? 0 : q.attributes[k]), 0);
+    let best: Player | undefined;
+    for (const q of s.players) {
+      if (q.team !== p.team || q.used || q.onPitch || q.sentOff || q.goalkeeper !== keeper) continue;
+      if (!best || value(q) > value(best)) best = q;
+    }
+    if (best) this.apply({ type: 'substitute', team: p.team, targetTick: s.tick, outPlayerId: p.id, inPlayerId: best.id });
+  }
+
+  /** 非接触伤病（C1）：每 INJURY.every tick 轮到一次，受伤就停表、坠球给持球方。返回是否停了表。 */
+  private strain(): boolean {
+    const s = this.state;
+    for (const p of s.players) {
+      if (!p.onPitch || p.injured || (s.tick + p.id) % INJURY.every !== 0) continue;
+      if (this.rand2() >= INJURY.base * (1.5 - p.energy)) continue;
+      const team = s.controlTeam ?? opponent(p.team);
+      this.injure(p);
+      this.place('drop_ball', team, clamp(s.ball.x, -X, X), clamp(s.ball.y, -Y, Y), INJURY.treat);
+      return true;
+    }
+    return false;
+  }
+
+  /** B1/B3：判点球，罚球人 = 场上非门将射门最高（同分号码小）。 */
+  private awardPenalty(team: Team) {
+    const s = this.state;
+    let taker: Player | undefined;
+    for (const q of s.players) {
+      if (!q.onPitch || q.team !== team || q.role === 'GK') continue;
+      if (!taker || q.attributes.shooting > taker.attributes.shooting ||
+          (q.attributes.shooting === taker.attributes.shooting && q.number < taker.number)) taker = q;
+    }
+    this.place('penalty', team, direction(team, s) * (X - PENALTY.spot), 0, 40, taker?.id);
+  }
+
+  /** B4：除罚球人和防守门将外，所有人都出了禁区（或已超时）。 */
+  private boxClear(at: number) {
+    const s = this.state;
+    const r = s.restart!;
+    if (s.tick >= at + PENALTY.wait) return true;
+    for (const q of s.players) {
+      if (!q.onPitch || q.id === r.taker || (q.role === 'GK' && q.team !== r.team)) continue;
+      if (this.inBox(q, r.team)) return false;
+    }
+    return true;
+  }
+
+  /** B5：罚点球，结果先用第二随机数流定好，球再按结果飞。 */
+  private penaltyKick(p: Player) {
+    const s = this.state;
+    const side = direction(p.team, s);
+    const gk = s.players.find(q => q.team !== p.team && q.onPitch && q.role === 'GK');
+    const shooting = this.rating(p, 'shooting') * fatigue(p);
+    const keeping = gk ? this.rating(gk, 'goalkeeping') * fatigue(gk) : 0;
+    const chance = clamp(0.76 + (shooting - keeping) / 250, 0.6, 0.9);
+    const u = this.rand2();
+    const outcome = u < chance ? 'goal' : u < chance + (1 - chance) * PENALTY.saveShare ? 'save' : 'miss';
+    s.totals[p.team].shots++;
+    s.totals[p.team].xg += PENALTY.xg;
+    this.emit('shot', { team: p.team, player: p.id, x: p.x, y: p.y, xg: PENALTY.xg, reason: 'penalty' });
+    const sign = this.rand2() < 0.5 ? -1 : 1;
+    let aim: number;
+    let height: number;
+    if (outcome === 'miss' && this.rand2() < 0.5) {
+      aim = sign * (POST + 0.4 + this.rand2() * 1.2);
+      height = 0.3 + this.rand2() * 1.2;
+    } else if (outcome === 'miss') {
+      aim = sign * this.rand2() * POST * 0.8;
+      height = BAR + 0.5 + this.rand2() * 0.8;
+    } else {
+      aim = sign * (0.35 + this.rand2() * 0.5) * POST;
+      height = 0.2 + this.rand2() * 1.4;
+    }
+    const speed = 22 + shooting * 0.06;
+    const time = length(side * X - p.x, aim - p.y) / speed;
+    this.kick(p, 'shot', side * X, aim, speed, (height - 0.12) / Math.max(DT, time) + GRAVITY * time / 2);
+    s.ball.flight!.pen = outcome;
   }
 
   private bonus(team: Team, key: TacticEffect) {
@@ -220,15 +337,16 @@ export class Simulation {
     }
   }
 
-  private place(kind: RestartKind, team: Team, x: number, y: number, delay: number) {
+  private place(kind: RestartKind, team: Team, x: number, y: number, delay: number, taker?: number) {
     const s = this.state;
     this.finishPass(-1);
     Object.assign(s.ball, { x, y, z: 0, vx: 0, vy: 0, vz: 0, owner: -1, availableAt: 0, flight: null });
     const stall = kind === 'kickoff' ? 0 : this.bonus(team, 'stall');
-    s.restart = { kind, team, x, y, at: s.tick + (stall ? delay + Math.floor(40 * stall) : delay) };
+    s.restart = { kind, team, x, y, at: s.tick + (stall ? delay + Math.floor(40 * stall) : delay),
+      ...(taker === undefined ? {} : { taker }) };
     s.controlTeam = null;
     s.entry = null;
-    this.emit(kind, { team, x, y });
+    this.emit(kind, { team, x, y, ...(taker === undefined ? {} : { player: taker }) });
   }
 
   private kickoff(team: Team) {
@@ -327,7 +445,18 @@ export class Simulation {
     }
 
     const kickoff = s.restart?.kind === 'kickoff';
-    if (kickoff && !(s.restart!.team === team && this.first[team] === p.id)) {
+    const pen = s.restart?.kind === 'penalty' ? s.restart : null;
+    if (pen) {
+      // B4：罚球人站到球后，防守门将站门线，其余人退到禁区外。
+      const att = direction(pen.team, s);
+      if (p.id === pen.taker) {
+        x = b.x - 1.2 * att;
+        y = b.y;
+      } else if (p.role === 'GK' && team !== pen.team) {
+        x = (X - 0.3) * att;
+        y = 0;
+      } else if (x * att > X - BOX.depth - 2.5) x = (X - BOX.depth - 2.5) * att;
+    } else if (kickoff && !(s.restart!.team === team && this.first[team] === p.id)) {
       // A3：开球前所有人回到开球站位（本方半场）。
       x = Math.min(-1.5, anchor.x) * d;
       y = anchor.y * d;
@@ -363,7 +492,7 @@ export class Simulation {
     }
 
     const i = p.instruction;
-    if (i && owner !== p && !kickoff && !(s.restart && s.restart.team === team && this.first[team] === p.id)) {
+    if (i && owner !== p && !kickoff && !pen && !(s.restart && s.restart.team === team && this.first[team] === p.id)) {
       if (i.kind === 'hold_position') {
         x = i.x;
         y = i.y;
@@ -386,6 +515,7 @@ export class Simulation {
     const dist = length(dx, dy);
     const close = p.id === this.first[p.team] || p.id === this.second[p.team];
     const urgent = (p.id === s.ball.owner || p.id === s.ball.flight?.to || s.restart?.kind === 'kickoff' ||
+      s.restart?.kind === 'penalty' ||
       (close && (s.controlTeam !== p.team || s.ball.owner < 0)));
     const loose = this.bonus(p.team, 'secondBall');
     const speed = (3.8 + this.rating(p, 'pace') * 0.062) * fatigue(p) *
@@ -641,7 +771,8 @@ export class Simulation {
     s.nextDuel = s.tick + 16;
     const balance = (this.rating(q, 'tackling') * 0.73 + this.rating(q, 'strength') * 0.27) * fatigue(q)
       - (this.rating(p, 'dribbling') * 0.73 + this.rating(p, 'strength') * 0.27) * fatigue(p);
-    if (random(s) < clamp(0.086 - balance * 0.0015 + press * 0.011, 0.025, 0.22)) {
+    const penalty = !!s.rules?.penalties && this.inBox(p);
+    if (random(s) < clamp(0.086 - balance * 0.0015 + press * 0.011, 0.025, 0.22) * (penalty ? PENALTY.boxFoul : 1)) {
       s.totals[q.team].fouls++;
       this.emit('foul', { team: q.team, player: q.id, other: p.id, x: p.x, y: p.y });
       if (random(s) < 0.17) {
@@ -653,7 +784,10 @@ export class Simulation {
           this.emit('red', { team: q.team, player: q.id });
         }
       }
-      this.place('free_kick', p.team, clamp(p.x, -X, X), clamp(p.y, -Y, Y), 15);
+      const hurt = !!s.rules?.injuries && !p.injured && this.rand2() < INJURY.foul;
+      if (hurt) this.injure(p);
+      if (penalty) this.awardPenalty(p.team);
+      else this.place('free_kick', p.team, clamp(p.x, -X, X), clamp(p.y, -Y, Y), hurt ? 15 + INJURY.treat : 15);
     } else if (random(s) < clamp(0.49 + balance * 0.013 + press * 0.048, 0.08, 0.93)) {
       const t = s.totals[q.team];
       t.tackles++;
@@ -672,6 +806,14 @@ export class Simulation {
     const side = direction(shooter.team, s);
     if (b.x * side < 47.4 || b.x * side >= X || b.vx * side <= 0) return;
     f.checked = true;
+    if (f.pen) {
+      // B5：点球结果已定，只有「扑出」要在这里处理。
+      const gk = f.pen === 'save' ? s.players.find(p => p.team !== shooter.team && p.onPitch && p.role === 'GK') : undefined;
+      if (!gk) return;
+      s.totals[shooter.team].onTarget++;
+      this.saved(gk, shooter, side, this.rand2() < 0.4);
+      return;
+    }
     const eta = (side * X - b.x) / b.vx;
     const crossing = b.y + b.vy * eta;
     const height = b.z + b.vz * eta - GRAVITY * eta * eta / 2;
@@ -686,8 +828,13 @@ export class Simulation {
       + 0.12 * this.bonus(team, 'keeper'), 0.08, 0.97);
     if (random(s) >= chance) return;
     s.totals[shooter.team].onTarget++;
-    const caught = random(s) < clamp(0.40 + rating * 0.005 - gap * 0.047, 0.17, 0.92);
-    this.emit('save', { team, player: gk.id, other: shooter.id, success: caught, x: b.x, y: b.y });
+    this.saved(gk, shooter, side, random(s) < clamp(0.40 + rating * 0.005 - gap * 0.047, 0.17, 0.92));
+  }
+
+  private saved(gk: Player, shooter: Player, side: number, caught: boolean) {
+    const s = this.state;
+    const b = s.ball;
+    this.emit('save', { team: gk.team, player: gk.id, other: shooter.id, success: caught, x: b.x, y: b.y });
     if (caught) this.take(gk, 13);
     else if (random(s) < SET_PIECE.parryOut) this.deflectOut(gk, side, 1.5, 6);
     else {
@@ -718,10 +865,10 @@ export class Simulation {
         s.score[attack]++;
         const scorer = b.last;
         if (b.flight?.kind === 'shot' && last === attack) s.totals[attack].onTarget++;
-        this.emit('goal', { team: attack, player: scorer, x: ex, y });
+        this.emit('goal', { team: attack, player: scorer, x: ex, y, ...(b.flight?.pen ? { reason: 'penalty' } : {}) });
         // A3：不再瞬移，球回中圈，所有人走回开球站位，至少 3 秒后开球。
         this.place('kickoff', defense, 0, 0, GOAL_PAUSE);
-      } else if (last === defense || (b.flight?.kind === 'shot' && random(s) < SET_PIECE.wideTouch)) {
+      } else if (last === defense || (b.flight?.kind === 'shot' && !b.flight.pen && random(s) < SET_PIECE.wideTouch)) {
         // 射偏的球有一部分算擦到防守球员（A1）。
         this.emit('out', { team: attack, x: ex, y, restart: 'corner' });
         this.place('corner', attack, ex, y < 0 ? -Y : Y, 16);
@@ -840,9 +987,11 @@ export class Simulation {
       this.move(p, press[p.team], p.team === 0 ? side : -side);
     }
     if (s.restart) {
-      const { kind, team, at } = s.restart;
-      const p = s.players[this.first[team]];
-      if (p && s.tick >= at && square(p.x - b.x, p.y - b.y) < 2.56 && (kind !== 'kickoff' || this.settled(at))) {
+      const { kind, team, at, taker } = s.restart;
+      const assigned = taker === undefined ? undefined : s.players[taker];
+      const p = assigned?.onPitch ? assigned : s.players[this.first[team]];
+      if (p && s.tick >= at && square(p.x - b.x, p.y - b.y) < 2.56 && (kind !== 'kickoff' || this.settled(at)) &&
+          (kind !== 'penalty' || this.boxClear(at))) {
         s.restart = null;
         if (kind === 'kickoff') {
           // 超时还没回到本方半场的人直接放到中线本方一侧。
@@ -857,13 +1006,14 @@ export class Simulation {
         p.vx = p.vy = 0;
         this.take(p, 4);
         this.trigger(team, kind);
+        if (kind === 'penalty') this.penaltyKick(p);
       }
     } else {
       const owner = s.players[b.owner];
       if (owner) {
         b.x = clamp(owner.x, -X, X);
         b.y = clamp(owner.y, -Y, Y);
-        this.duel();
+        if (!(s.rules?.injuries && this.strain())) this.duel();
         const controller = s.players[b.owner];
         if (controller) {
           s.totals[controller.team].possessionTicks++;

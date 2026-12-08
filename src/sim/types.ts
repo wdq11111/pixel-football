@@ -43,7 +43,12 @@ export interface TeamSetup {
   formation: Formation;
   players: readonly { number: number; goalkeeper: boolean; attributes: Attributes; energy?: number }[];
 }
-export interface Options { seed: number; minutes?: number; means?: readonly [Mean, Mean]; teams?: readonly [TeamSetup, TeamSetup] }
+/** 引擎 v1.2 规则开关（规格 injury-penalty-v1.md A 节）：不给时与 v1.1 逐位一致。
+ *  autoSub[t] = 引擎在 t 队有人受伤时自动换人（没有教练的比赛用）。 */
+export interface Rules { penalties?: boolean; injuries?: boolean; autoSub?: readonly [boolean, boolean] }
+export interface Options {
+  seed: number; minutes?: number; means?: readonly [Mean, Mean]; teams?: readonly [TeamSetup, TeamSetup]; rules?: Rules;
+}
 export interface Vec { x: number; y: number }
 export interface Player extends Vec {
   id: number; team: Team; number: number; attributes: Attributes;
@@ -51,17 +56,20 @@ export interface Player extends Vec {
   used: boolean; yellows: number; energy: number;
   vx: number; vy: number; tx: number; ty: number;
   instruction: { kind: Instruction; mark: number | null; x: number; y: number } | null;
+  /** v1.2：比赛中受伤（只在受伤后出现）。 */
+  injured?: true;
 }
-export interface Restart extends Vec { kind: RestartKind; team: Team; at: number }
-export type RestartKind = 'kickoff' | 'throw_in' | 'goal_kick' | 'corner' | 'free_kick' | 'indirect_free_kick';
+export interface Restart extends Vec { kind: RestartKind; team: Team; at: number; /** 点球罚球人 */ taker?: number }
+export type RestartKind = 'kickoff' | 'throw_in' | 'goal_kick' | 'corner' | 'free_kick' | 'indirect_free_kick'
+  | 'penalty' | 'drop_ball';
 export interface Ball extends Vec {
   z: number; vx: number; vy: number; vz: number;
   owner: number; last: number; availableAt: number;
   flight: { kind: 'pass' | 'shot' | 'clear'; from: number; to: number; at: number;
-    x: number; y: number; checked: boolean; set?: true } | null;
+    x: number; y: number; checked: boolean; set?: true; /** v1.2 点球：已定好的结果 */ pen?: 'goal' | 'save' | 'miss' } | null;
 }
 export type EventType = RestartKind | 'pass' | 'shot' | 'save' | 'goal' | 'out' | 'foul'
-  | 'yellow' | 'red' | 'offside' | 'substitution' | 'half_time' | 'full_time' | 'command_rejected';
+  | 'yellow' | 'red' | 'offside' | 'substitution' | 'half_time' | 'full_time' | 'command_rejected' | 'injury';
 export interface MatchEvent {
   type: EventType; tick: number; clock: number;
   team?: Team; player?: number; other?: number; success?: boolean;
@@ -80,5 +88,7 @@ export interface State {
   totals: [Totals, Totals]; events: MatchEvent[]; restart: Restart | null;
   entry: RestartKind | null; gainTick: number; controlTeam: Team | null;
   opens: Team; nextDuel: number;
+  /** v1.2：规则开关与第二随机数流（点球结果、伤病），只在给了 rules 时出现。 */
+  rules?: Rules; rng2?: number;
 }
 export interface ActiveModifier extends Modifier { expires: number; armed?: boolean }

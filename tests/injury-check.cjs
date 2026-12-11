@@ -67,7 +67,7 @@ function findSeed(options) {
       const { page, errors } = await open(browser, viewport);
       await toFriendly(page);
       const options = await page.evaluate(() => window.game.match().getReplay().options);
-      assert.deepEqual(options.rules, { penalties: true, injuries: true }, '友谊赛开点球和伤病');
+      assert.deepEqual(options.rules, { penalties: true, injuries: true, motion: true }, '友谊赛开点球、伤病和跑位 v1.3');
       const found = findSeed(options);
       await page.evaluate(s => { const el = document.getElementById('seed'); el.value = String(s); el.dispatchEvent(new Event('change')); }, found.seed);
       // 改种子后重开：回到选对手页点开始

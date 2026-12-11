@@ -1,12 +1,12 @@
 // 动画器（规格 iso-pixel-v1.md E 节）：从模拟状态推出每名球员的动作、朝向、帧号。只读模拟，不写。
 // 时间轴用「画面 tick」vclock：平时等于模拟 tick（可带小数），进球定格时模拟不走、画面 tick 继续走。
 import type { State } from '../sim/types';
-import { screenDir } from './iso';
+import { project, screenDir } from './iso';
 import { hash } from './palette';
 import { RUN_STRIDE, actionSpecs } from './sprites';
 import type { Action } from './sprites';
 
-export const RUN_SPEED = 0.5, FACE_SPEED = 0.6, TURN_TICKS = 3, CELEBRATE_TICKS = 50, CELEBRATE_RADIUS = 15, FALL_HOLD = 10;
+export const RUN_SPEED = 0.5, FACE_SPEED = 0.6, TURN_TICKS = 3, BACK_SPEED = 3, BACK_TICKS = 6, KEEP_ANGLE = 32, CELEBRATE_TICKS = 50, CELEBRATE_RADIUS = 15, FALL_HOLD = 10;
 const INJURY_HOLD = 30;
 const priority: Partial<Record<Action, number>> = { celebrate: 0.5, pass: 1, shoot: 2, tackle: 3, fall: 4, save: 5 };
 const DT = 0.05;
@@ -18,8 +18,10 @@ interface Anim {
   mirror: boolean; lock: boolean;
   phase: number; // 跑步相位（帧）
   moving: boolean;
+  back: boolean; // 倒退跑（慢速后撤时面朝球）
+  backCount: number;
 }
-export interface Pose { action: Action; dir: number; frame: number; mirror: boolean }
+export interface Pose { action: Action; dir: number; frame: number; mirror: boolean; back?: boolean }
 
 export class Animator {
   private anims: Anim[] = [];
@@ -32,7 +34,7 @@ export class Animator {
 
   constructor(state: State) {
     for (const p of state.players) {
-      this.anims[p.id] = { action: null, started: 0, until: 0, dir: p.team === 0 ? 1 : 5, pending: -1, pendingCount: 0, mirror: false, lock: false, phase: hash(p.id) % 6, moving: false };
+      this.anims[p.id] = { action: null, started: 0, until: 0, dir: p.team === 0 ? 1 : 5, pending: -1, pendingCount: 0, mirror: false, lock: false, phase: hash(p.id) % 6, moving: false, back: false, backCount: 0 };
       this.prevX[p.id] = p.x; this.prevY[p.id] = p.y;
     }
     this.prevOwner = state.ball.owner;
@@ -118,10 +120,23 @@ export class Animator {
       const a = this.anims[p.id];
       if (a.action && vclock >= a.until) { a.action = null; a.lock = false; }
       const speed = Math.hypot(p.vx, p.vy);
+      const was = a.moving;
       a.moving = speed > RUN_SPEED;
-      a.phase += speed * DT / RUN_STRIDE;
+      const bx = ball.x - p.x, by = ball.y - p.y;
+      // 慢速后撤（速度方向背离球）：面朝球倒退着跑，跑步帧倒放
+      // 带回差：进入倒退要明显背离球，退出要明显转向或加速；并且条件连续成立 BACK_TICKS 才切换，免得来回翻
+      const bd = Math.hypot(bx, by), cos = speed > 0 && bd > 0 ? (p.vx * bx + p.vy * by) / (speed * bd) : 1;
+      const wantBack = a.moving && bd > 2 && (a.back ? speed < BACK_SPEED + 0.8 && cos < 0.1 : speed < BACK_SPEED && cos < -0.3);
+      if (wantBack === a.back) a.backCount = 0;
+      else if (++a.backCount >= BACK_TICKS || !a.moving || !was) { a.back = wantBack; a.backCount = 0; }
+      a.phase += (a.back ? -1 : 1) * speed * DT / RUN_STRIDE;
+      if (a.phase < 0) a.phase += 6000;
       if (!a.lock) {
-        const want = speed > FACE_SPEED ? screenDir(p.vx, p.vy) : screenDir(ball.x - p.x, ball.y - p.y);
+        const fx = speed > FACE_SPEED && !a.back ? p.vx : bx, fy = speed > FACE_SPEED && !a.back ? p.vy : by;
+        // 方向在当前朝向 ±KEEP_ANGLE° 以内就不转（8 方向的边界是 ±22.5°），免得贴着边界来回翻
+        const v = project(fx, fy), cur = a.dir * Math.PI / 4;
+        const diff = Math.abs(((Math.atan2(v.y, v.x) - cur + 3 * Math.PI) % (2 * Math.PI)) - Math.PI);
+        const want = (fx === 0 && fy === 0) || diff <= KEEP_ANGLE * Math.PI / 180 ? a.dir : screenDir(fx, fy);
         if (want === a.dir) { a.pending = -1; a.pendingCount = 0; }
         else if (want === a.pending) { if (++a.pendingCount >= TURN_TICKS) { a.dir = want; a.pending = -1; a.pendingCount = 0; } }
         else { a.pending = want; a.pendingCount = 1; }
@@ -141,7 +156,7 @@ export class Animator {
       const dir = a.mirror ? (12 - a.dir) % 8 : a.dir;
       return { action: a.action, dir, frame, mirror: a.mirror };
     }
-    if (a.moving) return { action: 'run', dir: a.dir, frame: Math.floor(a.phase) % 6, mirror: false };
+    if (a.moving) return { action: 'run', dir: a.dir, frame: Math.floor(a.phase) % 6, mirror: false, ...(a.back ? { back: true } : {}) };
     return { action: 'idle', dir: a.dir, frame: Math.floor((vclock + (hash(id, 3) % 20)) / 10) % 2, mirror: false };
   }
 }

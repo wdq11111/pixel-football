@@ -32,7 +32,11 @@ export const PENALTY = { boxFoul: 2, spot: 11, wait: 100, xg: 0.76, saveShare: 0
 // INJURY.foul = 被犯规受伤概率；base = 非接触每次检查的基础概率（× (1.5 − 体能)）；penalty = 伤员属性下降；treat = 治疗停表 tick。
 export const INJURY = { foul: 0.06, base: 0.00008, penalty: 20, treat: 50, every: 20 };
 /** 游戏里所有比赛用的规则（玩家那场由比赛层/教练换人，后台比赛加 autoSub）。 */
-export const GAME_RULES: Rules = { penalties: true, injuries: true };
+export const GAME_RULES: Rules = { penalties: true, injuries: true, motion: true };
+// 引擎 v1.3 跑位（规格 motion-v1.md）：只在 Options.rules.motion 打开时生效。
+// focus = 阵型跟随平滑球点的速率（每 tick）；sticky = 换追球人要近出的米数；passerRest = 传球人多少 tick 内不追自己的传球；
+// stand = 站定的距离；walk/jog = 非紧急跑位速度 = min(全速×0.67, walk + 距离×jog)。
+export const MOTION = { focus: 0.06, sticky: 1.5, passerRest: 30, stand: 0.7, walk: 0.8, jog: 0.42 };
 const BOX = { depth: 16.5, half: 20.16 };
 export const SET_PIECE = { parryOut: 0.6, blockOut: 0.5, boxOut: 0.5, wideTouch: 0.45, tackleOut: 0.8, interceptOut: 0.7, passOut: 1, clearOut: 0.35, wing: 16 };
 
@@ -66,6 +70,10 @@ export class Simulation {
     if (rules) {
       this.state.rules = copy(rules);
       this.state.rng2 = (seed ^ 0x2545f491) >>> 0 || 1;
+      if (rules.motion) {
+        this.state.focus = [{ x: 0, y: 0 }, { x: 0, y: 0 }];
+        this.state.chaser = [-1, -1];
+      }
     }
     this.state.opens = random(this.state) < 0.5 ? 0 : 1;
     this.kickoff(this.state.opens);
@@ -351,6 +359,7 @@ export class Simulation {
 
   private kickoff(team: Team) {
     const s = this.state;
+    if (s.focus) for (const f of s.focus) f.x = f.y = 0;
     let taker: Player | undefined;
     let best = Infinity;
     for (const p of s.players) {
@@ -406,6 +415,37 @@ export class Simulation {
         this.second[team] = p.id;
       }
     }
+    if (!s.chaser) return;
+    // v1.3：追球人不来回换——原追球人只要不比最近的人远出 sticky 米就继续追。
+    for (const team of [0, 1] as const) {
+      const prev = s.players[s.chaser[team]];
+      if (prev && prev.onPitch && prev.id !== this.first[team] && prev.id !== owner?.id && !(prev.role === 'GK' && owner)) {
+        const d = square(prev.x - s.ball.x, prev.y - s.ball.y);
+        if (Math.sqrt(d) < Math.sqrt(this.firstDistance[team]) + MOTION.sticky) {
+          this.second[team] = this.first[team];
+          this.secondDistance[team] = this.firstDistance[team];
+          this.first[team] = prev.id;
+          this.firstDistance[team] = d;
+        }
+      }
+      s.chaser[team] = this.first[team];
+    }
+  }
+
+  /** v1.3：每人不同的「懒得挪」距离（站位越好越小，约 1.5–4 米；另按号码错开，确定性）。 */
+  private zone(p: Player) { return 1.2 + (99 - this.rating(p, 'positioning')) * 0.04 + ((p.id * 7 + p.number * 3) % 5) * 0.25; }
+
+  /** v1.3：本队传球在飞、接球人能接到时，其他队友（特别是传球人自己）不去追这脚球。 */
+  private leaveToReceiver(p: Player) {
+    const s = this.state;
+    const f = s.ball.flight;
+    if (!s.rules?.motion || f?.kind !== 'pass' || f.to < 0 || f.to === p.id) return false;
+    const r = s.players[f.to];
+    if (!r.onPitch || r.team !== p.team) return false;
+    if (f.from === p.id && s.tick - f.at < MOTION.passerRest) return true;
+    const mine = length(p.x - s.ball.x, p.y - s.ball.y);
+    const theirs = length(r.x - s.ball.x, r.y - s.ball.y);
+    return theirs < mine * 1.5 + 3;
   }
 
   private target(p: Player, pressing: number) {
@@ -419,9 +459,13 @@ export class Simulation {
     const own = s.controlTeam === team;
     const anchor = shape[t.formation][p.slot];
     const bonus = (key: TacticEffect) => this.bonus(team, key);
-    let x = (anchor.x + bx * (p.role === 'DF' ? 0.32 : 0.47) + this.mentality(team) * 2) * d;
+    // v1.3：阵型位置按平滑球点算（fx/fy），追球、逼抢、门将仍看真实球。
+    const focus = s.focus?.[team];
+    const fx = focus ? focus.x * d : bx;
+    const fy = focus ? focus.y : b.y;
+    let x = (anchor.x + fx * (p.role === 'DF' ? 0.32 : 0.47) + this.mentality(team) * 2) * d;
     let y = anchor.y * d * ((t.width === 'wide' ? 1.19 : t.width === 'narrow' ? 0.74 : 1) + bonus('width'))
-      * (own ? 1 : 0.84) + b.y * 0.27;
+      * (own ? 1 : 0.84) + fy * 0.27;
 
     if (p.role === 'GK') {
       x = (-49 + clamp((bx + X) / 24, 0, 2.5) + 4 * bonus('keeper')) * d;
@@ -429,7 +473,7 @@ export class Simulation {
     } else if (p.role === 'DF') {
       x += ((level[t.defensiveLine] - 1) * 7 + bonus('line')) * d;
     } else if (own && (p.role === 'FW' || p.role === 'AM')) {
-      x += clamp(7 + bx * 0.24 + (t.style === 'possession' ? 0 : 4), 1, 23) * d;
+      x += clamp(7 + fx * 0.24 + (t.style === 'possession' ? 0 : 4), 1, 23) * d;
     }
     if (p.role === 'DM' && bonus('line')) x += bonus('line') * 0.5 * d;
     if (own) {
@@ -446,6 +490,7 @@ export class Simulation {
 
     const kickoff = s.restart?.kind === 'kickoff';
     const pen = s.restart?.kind === 'penalty' ? s.restart : null;
+    let shaped = false; // v1.3：只是守阵型位置（不是追球、逼抢、定位球、盯人）
     if (pen) {
       // B4：罚球人站到球后，防守门将站门线，其余人退到禁区外。
       const att = direction(pen.team, s);
@@ -467,29 +512,39 @@ export class Simulation {
       } else if (s.restart.team !== team && square(p.x - b.x, p.y - b.y) < 49) {
         x = b.x - 8 * d;
         y = p.y + (p.y < b.y ? -2 : 2);
-      }
+      } else shaped = true;
     } else if (owner === p) {
       x = s.entry ? b.x : 45 * d;
       y = s.entry ? b.y : p.y * (t.style === 'possession' ? 0.88 : 0.66) * (1 + 0.5 * bonus('wide'));
     } else if (!owner && (this.first[team] === p.id || b.flight?.to === p.id) &&
-        (p.role !== 'GK' || bx < -34)) {
+        (p.role !== 'GK' || bx < -34) && !this.leaveToReceiver(p)) {
       const aimed = b.flight?.to === p.id;
       const look = aimed ? 0 : 0.17;
       x = aimed ? b.flight!.x : b.x + b.vx * look;
       y = aimed ? b.flight!.y : b.y + b.vy * look;
+      const v2 = square(b.vx, b.vy);
+      if (aimed && s.rules?.motion && b.z < 1 && v2 > 0) {
+        // v1.3：接球人迎着球路走到最近的一点去接，不死守传球落点。
+        const stop = Math.sqrt(v2) / FRICTION;
+        const t = clamp(((p.x - b.x) * b.vx + (p.y - b.y) * b.vy) / v2, 0, stop);
+        const travel = (1 - t / (2 * stop));
+        x = b.x + b.vx * t * travel;
+        y = b.y + b.vy * t * travel;
+      }
     } else if (!own && p.role !== 'GK') {
       if (owner && (this.first[team] === p.id || (pressing >= 1.75 && this.second[team] === p.id)) &&
           (bx < -10 + 34 * pressing || square(p.x - b.x, p.y - b.y) < 36)) {
         x = b.x + owner.vx * 0.22;
         y = b.y + owner.vy * 0.22;
       } else if (p.role === 'DF') {
+        shaped = true;
         const mark = s.players[opponent(team) * 18 + 8 + p.slot % 3];
         if (mark.onPitch && square(mark.x - x, mark.y - y) < 324) {
           x = x * 0.68 + (mark.x - d * 2) * 0.32;
           y = y * 0.68 + mark.y * 0.32;
         }
-      }
-    }
+      } else shaped = true;
+    } else shaped = true;
 
     const i = p.instruction;
     if (i && owner !== p && !kickoff && !pen && !(s.restart && s.restart.team === team && this.first[team] === p.id)) {
@@ -497,12 +552,18 @@ export class Simulation {
         x = i.x;
         y = i.y;
       } else if (i.kind === 'man_mark' && i.mark !== null) {
+        shaped = false;
         const mark = s.players[i.mark];
         x = mark.x - d * 1.7;
         y = mark.y;
       } else {
         x += (i.kind === 'forward_run' ? 16 : -13) * d;
       }
+    }
+    if (shaped && p.role !== 'GK' && s.rules?.motion && square(x - p.tx, y - p.ty) < this.zone(p) ** 2 &&
+        square(p.tx - p.x, p.ty - p.y) < 100) {
+      // v1.3：阵型位置只挪了一点（2–4 米，人人不同）就不改目标，免得全队跟着球同步画圈。
+      return;
     }
     p.tx = clamp(x, -X, X);
     p.ty = clamp(y, -Y, Y);
@@ -514,13 +575,17 @@ export class Simulation {
     const dy = p.ty - p.y;
     const dist = length(dx, dy);
     const close = p.id === this.first[p.team] || p.id === this.second[p.team];
+    const motion = !!s.rules?.motion;
+    // v1.3：第二近的人只有真的在追/逼抢球时才算紧急，守位置的人按距离走、慢跑或跑。
+    const chasing = !motion || square(p.tx - s.ball.x, p.ty - s.ball.y) < 16;
     const urgent = (p.id === s.ball.owner || p.id === s.ball.flight?.to || s.restart?.kind === 'kickoff' ||
       s.restart?.kind === 'penalty' ||
-      (close && (s.controlTeam !== p.team || s.ball.owner < 0)));
+      (close && chasing && (s.controlTeam !== p.team || s.ball.owner < 0)));
     const loose = this.bonus(p.team, 'secondBall');
     const speed = (3.8 + this.rating(p, 'pace') * 0.062) * fatigue(p) *
       (urgent ? 0.86 + pressing * 0.07 : 0.67) * (loose && close && s.ball.owner < 0 ? 1 + 0.06 * loose : 1);
-    const desired = Math.min(speed, dist * 2.8);
+    const desired = !motion || urgent ? Math.min(speed, dist * 2.8)
+      : dist < MOTION.stand ? 0 : Math.min(speed, dist * 2.8, (MOTION.walk + dist * MOTION.jog) * speed / 6);
     const ratio = dist > 0 ? desired / dist : 0;
     const ax = dx * ratio - p.vx;
     const ay = dy * ratio - p.vy;
@@ -979,6 +1044,15 @@ export class Simulation {
       this.kickoff(opponent(s.opens));
     }
     const b = s.ball;
+    if (s.focus) {
+      // v1.3：阵型跟着平滑后的球点移动，不随每脚传球整队来回甩；防守方跟得快一点。
+      for (const team of [0, 1] as const) {
+        const f = s.focus[team];
+        const rate = MOTION.focus * (s.controlTeam === team ? 0.8 : 1.3);
+        f.x += (clamp(b.x, -X, X) - f.x) * rate;
+        f.y += (clamp(b.y, -Y, Y) - f.y) * rate;
+      }
+    }
     this.ranks();
     const press = [this.press(0), this.press(1)];
     const side = direction(0, s);

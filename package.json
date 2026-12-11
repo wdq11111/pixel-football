@@ -26,7 +26,8 @@
     "polish-check": "npm run build && node --import tsx tests/polish-check.cjs",
     "step8-check": "npm run build && node --import tsx tests/injury-check.cjs",
     "step9-check": "npm run build && node --import tsx tests/age-check.cjs",
-    "step10-check": "npm run build && node --import tsx tests/online-check.cjs"
+    "step10-check": "npm run build && node --import tsx tests/online-check.cjs",
+    "motion": "node --import tsx scripts/motion.ts"
   },
   "devDependencies": {
     "@types/node": "22.15.30",

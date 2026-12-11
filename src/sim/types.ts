@@ -45,7 +45,7 @@ export interface TeamSetup {
 }
 /** 引擎 v1.2 规则开关（规格 injury-penalty-v1.md A 节）：不给时与 v1.1 逐位一致。
  *  autoSub[t] = 引擎在 t 队有人受伤时自动换人（没有教练的比赛用）。 */
-export interface Rules { penalties?: boolean; injuries?: boolean; autoSub?: readonly [boolean, boolean] }
+export interface Rules { penalties?: boolean; injuries?: boolean; autoSub?: readonly [boolean, boolean]; /** v1.3 跑位（规格 motion-v1.md） */ motion?: boolean }
 export interface Options {
   seed: number; minutes?: number; means?: readonly [Mean, Mean]; teams?: readonly [TeamSetup, TeamSetup]; rules?: Rules;
 }
@@ -90,5 +90,7 @@ export interface State {
   opens: Team; nextDuel: number;
   /** v1.2：规则开关与第二随机数流（点球结果、伤病），只在给了 rules 时出现。 */
   rules?: Rules; rng2?: number;
+  /** v1.3 跑位：每队阵型跟随的平滑球点、每队当前追球人（只在 rules.motion 时出现）。 */
+  focus?: [Vec, Vec]; chaser?: [number, number];
 }
 export interface ActiveModifier extends Modifier { expires: number; armed?: boolean }

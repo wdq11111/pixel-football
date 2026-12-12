@@ -1,0 +1,81 @@
+01 480×270 01-主菜单主视觉/01-主菜单主视觉A.png
+02 480×270 01-主菜单主视觉/02-主菜单主视觉B.png
+03 480×270 02-球场外围场景/03-主看台.png
+04 480×270 02-球场外围场景/04-球门后看台.png
+05 480×270 02-球场外围场景/05-主客队教练席.png
+06 480×270 02-球场外围场景/06-球员通道.png
+07 480×270 02-球场外围场景/07-巨型记分牌.png
+08 480×270 02-球场外围场景/08-虚构品牌广告牌.png
+09 480×270 02-球场外围场景/09-转播与摄影区.png
+10 480×270 02-球场外围场景/10-角旗区与安保通道.png
+11 128×192 03-卡牌边框/11-球员卡边框-铜卡.png
+12 128×192 03-卡牌边框/12-球员卡边框-银卡.png
+13 128×192 03-卡牌边框/13-球员卡边框-金卡.png
+14 128×192 03-卡牌边框/14-球员卡边框-传奇卡.png
+15 128×192 03-卡牌边框/15-战术卡边框.png
+16 128×192 03-卡牌边框/16-事件卡边框.png
+17 128×128 04-位置半身像/17-门将.png
+18 128×128 04-位置半身像/18-后卫.png
+19 128×128 04-位置半身像/19-中场.png
+20 128×128 04-位置半身像/20-前锋.png
+21 128×128 05-战术卡插图/21-高位逼抢.png
+22 128×128 05-战术卡插图/22-低位防守.png
+23 128×128 05-战术卡插图/23-防守反击.png
+24 128×128 05-战术卡插图/24-控球渗透.png
+25 128×128 05-战术卡插图/25-长传冲吊.png
+26 128×128 05-战术卡插图/26-边路突破.png
+27 128×128 05-战术卡插图/27-肋部插上.png
+28 128×128 05-战术卡插图/28-全员压上.png
+29 128×128 05-战术卡插图/29-越位陷阱.png
+30 128×128 05-战术卡插图/30-定位球战术.png
+31 128×128 05-战术卡插图/31-角球头槌.png
+32 128×128 05-战术卡插图/32-远射授权.png
+33 128×128 05-战术卡插图/33-快速换位.png
+34 128×128 05-战术卡插图/34-中路密集.png
+35 128×128 05-战术卡插图/35-门将出击.png
+36 128×128 05-战术卡插图/36-拖延时间.png
+37 128×128 05-战术卡插图/37-激励呐喊.png
+38 128×128 05-战术卡插图/38-冷静控场.png
+39 128×128 05-战术卡插图/39-紧逼核心.png
+40 128×128 05-战术卡插图/40-二点球争抢.png
+41 128×128 05-战术卡插图/41-反越位直塞.png
+42 128×128 05-战术卡插图/42-套边传中.png
+43 128×128 05-战术卡插图/43-伪九号.png
+44 128×128 05-战术卡插图/44-三中卫变阵.png
+45 128×128 06-事件卡插图/45-更衣室矛盾.png
+46 128×128 06-事件卡插图/46-核心状态火热.png
+47 128×128 06-事件卡插图/47-训练伤病.png
+48 128×128 06-事件卡插图/48-赞助商追加预算.png
+49 128×128 06-事件卡插图/49-球迷远征助威.png
+50 128×128 06-事件卡插图/50-媒体风波.png
+51 128×128 06-事件卡插图/51-暴雨天气.png
+52 128×128 06-事件卡插图/52-主场爆满.png
+53 128×128 06-事件卡插图/53-青训小将崭露头角.png
+54 128×128 06-事件卡插图/54-老将低迷.png
+55 128×128 06-事件卡插图/55-经纪人施压.png
+56 128×128 06-事件卡插图/56-加练特训.png
+57 128×128 06-事件卡插图/57-旅途疲劳.png
+58 128×128 06-事件卡插图/58-战术泄露.png
+59 128×128 06-事件卡插图/59-队长发言.png
+60 128×128 06-事件卡插图/60-医疗团队升级.png
+61 128×128 07-图标表/61-图标表1.png
+62 128×128 07-图标表/62-图标表2.png
+63 128×192 08-卡包与开包光效/63-标准卡包.png
+64 128×192 08-卡包与开包光效/64-高级卡包.png
+65 128×192 08-卡包与开包光效/65-开包光效底图.png
+PNG=65 exact_sizes=65 palette_colors=48 opaque_colors=48 outside_palette=0
+partial_alpha_pixels=0 magenta_pixels_within_RGB_40=0 transparent_card_edge_pixels=0 card_edges_checked=160
+ZIP paths unchanged, CRC passed, embedded palette.json byte-identical
+Comparisons=6, nearest-neighbour scale=4 on both target-size panels
+Prompt rows=65, ordered IDs=01-65, five columns=65, [STYLE] prefixes=65
+
+$ cmp pixel-delivery/palette.json pixel-work/palette-repeat.json
+cmp exit=0
+4c1816bf1fd1dd1ddd001a4c866c8dbff2816fdaf73e9d90d65b4b6b6ca7158a  pixel-delivery/palette.json
+4c1816bf1fd1dd1ddd001a4c866c8dbff2816fdaf73e9d90d65b4b6b6ca7158a  pixel-work/palette-repeat.json
+
+$ python3 pixel-work/test_browser.py
+Browser 138.0.7204.0
+Offline file://: imported 65 PNG from ZIP; preview 4x; generated equal palettes; exported ZIP; external requests=0; page errors=0
+Controls: HEX import, JSON import, multi-PNG import, three sliders and outline selector passed
+Browser ZIP vs batch ZIP: 65/65 PNG RGBA buffers identical; palette.json identical

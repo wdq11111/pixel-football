@@ -1,0 +1,32 @@
+
+> football-match-sim@1.0.0 batch
+> node --import tsx scripts/batch.ts all
+
+equal n=1000 seeds=1..1000 means=65/65 homeWin=37.600% draw=22.600% distinctScores=45 first100Distinct=28
+  goals=3.323 maxTeamGoals=8 shotsA/B=14.832/15.601 combinedOnTarget=15.961 combinedXg=4.611 passes=116.182 passAccuracy=76.021% fouls=2.151 distanceMeters=29369.652
+  homePossession=49.446% homeAttackingHalfTackles=1.151 homeEnergyUsed=58.957% homeDefenderX=-27.849m meanMs=37.440 maxMs=129.870
+  nonFinite=0 exits=0 maxPlayerOverrunMeters=1.000 matchedOutRestarts=14255/14255
+strength n=1000 seeds=1..1000 means=80/65 homeWin=90.400% draw=7.200% distinctScores=41 first100Distinct=22
+  goals=3.990 maxTeamGoals=11 shotsA/B=27.699/7.112 combinedOnTarget=19.358 combinedXg=5.819 passes=117.427 passAccuracy=74.093% fouls=2.278 distanceMeters=30713.780
+  homePossession=60.463% homeAttackingHalfTackles=3.011 homeEnergyUsed=56.806% homeDefenderX=-24.534m meanMs=38.270 maxMs=138.458
+possession-v-counter n=500 seeds=1..500 means=65/65 homeWin=39.800% draw=19.200% distinctScores=36 first100Distinct=27
+  goals=3.140 maxTeamGoals=6 shotsA/B=13.180/13.388 combinedOnTarget=14.098 combinedXg=4.022 passes=104.340 passAccuracy=82.128% fouls=2.790 distanceMeters=28024.782
+  homePossession=66.101% homeAttackingHalfTackles=1.028 homeEnergyUsed=56.898% homeDefenderX=-27.852m meanMs=34.710 maxMs=99.532
+counter-v-counter n=500 seeds=1..500 means=65/65 homeWin=37.000% draw=21.200% distinctScores=37 first100Distinct=28
+  goals=3.242 maxTeamGoals=7 shotsA/B=14.830/15.692 combinedOnTarget=16.000 combinedXg=4.641 passes=116.154 passAccuracy=75.930% fouls=2.006 distanceMeters=29390.996
+  homePossession=49.432% homeAttackingHalfTackles=1.128 homeEnergyUsed=59.004% homeDefenderX=-27.854m meanMs=36.044 maxMs=91.906
+  possessionAdvantageHeadToHead=32.202pp pairedHomeDifference=16.669pp
+press-high n=500 seeds=1..500 means=65/65 homeWin=47.800% draw=22.800% distinctScores=37 first100Distinct=25
+  goals=3.000 maxTeamGoals=7 shotsA/B=15.858/12.332 combinedOnTarget=14.764 combinedXg=4.289 passes=116.180 passAccuracy=77.005% fouls=2.962 distanceMeters=29457.849
+  homePossession=52.993% homeAttackingHalfTackles=1.956 homeEnergyUsed=69.400% homeDefenderX=-27.134m meanMs=41.117 maxMs=1876.713
+press-low n=500 seeds=1..500 means=65/65 homeWin=28.800% draw=19.000% distinctScores=39 first100Distinct=26
+  goals=3.350 maxTeamGoals=9 shotsA/B=12.764/18.752 combinedOnTarget=16.706 combinedXg=4.760 passes=115.102 passAccuracy=76.235% fouls=1.656 distanceMeters=29281.310
+  homePossession=45.307% homeAttackingHalfTackles=0.340 homeEnergyUsed=48.760% homeDefenderX=-28.787m meanMs=36.245 maxMs=115.503
+  highMinusLowAttackingTackles=1.616 energy=20.639pp
+line-high n=500 seeds=1..500 means=65/65 homeWin=55.200% draw=22.200% distinctScores=36 first100Distinct=27
+  goals=3.134 maxTeamGoals=7 shotsA/B=18.126/9.512 combinedOnTarget=14.372 combinedXg=3.975 passes=112.048 passAccuracy=75.182% fouls=2.606 distanceMeters=29387.355
+  homePossession=48.987% homeAttackingHalfTackles=1.392 homeEnergyUsed=58.895% homeDefenderX=-19.067m meanMs=36.692 maxMs=154.533
+line-low n=500 seeds=1..500 means=65/65 homeWin=22.000% draw=17.400% distinctScores=43 first100Distinct=30
+  goals=3.864 maxTeamGoals=9 shotsA/B=12.942/19.106 combinedOnTarget=16.868 combinedXg=4.988 passes=114.568 passAccuracy=75.564% fouls=1.966 distanceMeters=29212.264
+  homePossession=45.529% homeAttackingHalfTackles=1.064 homeEnergyUsed=58.886% homeDefenderX=-35.931m meanMs=35.356 maxMs=66.939
+  highMinusLowDefenderX=16.863m

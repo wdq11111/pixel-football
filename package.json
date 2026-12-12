@@ -1,0 +1,40 @@
+{
+  "name": "football-match-sim",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20.19"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build && vite build --mode game && node -e \"require('fs').copyFileSync('dist/game.html','game.html')\"",
+    "test": "node --import tsx --test tests/*.test.ts",
+    "pixelize": "node --import tsx scripts/pixelize.ts",
+    "batch": "node --import tsx scripts/batch.ts",
+    "step2": "node --import tsx scripts/step2.ts",
+    "step3": "node --import tsx scripts/step3.ts",
+    "viewer-check": "npm run build && node --import tsx tests/viewer-check.cjs",
+    "game-check": "npm run build && node --import tsx tests/game-check.cjs",
+    "step4": "node --import tsx scripts/step4.ts",
+    "squad-check": "npm run build && node --import tsx tests/squad-check.cjs",
+    "step5": "node --import tsx scripts/step5.ts",
+    "season-check": "npm run build && node --import tsx tests/season-check.cjs",
+    "step6": "node --import tsx scripts/step6.ts",
+    "career-check": "npm run build && node --import tsx tests/career-check.cjs",
+    "step7": "node --import tsx scripts/step7.ts",
+    "polish-check": "npm run build && node --import tsx tests/polish-check.cjs",
+    "step8-check": "npm run build && node --import tsx tests/injury-check.cjs",
+    "step9-check": "npm run build && node --import tsx tests/age-check.cjs",
+    "step10-check": "npm run build && node --import tsx tests/online-check.cjs",
+    "motion": "node --import tsx scripts/motion.ts"
+  },
+  "devDependencies": {
+    "@types/node": "22.15.30",
+    "@types/ws": "8.18.2",
+    "tsx": "4.20.3",
+    "typescript": "5.8.3",
+    "vite": "6.4.1",
+    "ws": "8.23.1"
+  }
+}

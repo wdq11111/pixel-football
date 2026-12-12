@@ -1,0 +1,5 @@
+chromium=138.0.7204.0 fileOffline=true httpRequests=0 pageErrors=0 viewport=1180x820 touch=true canvasPainted=true minHit=44x44 CSSpx
+sidebarCommands=10 matchesNode=true speeds=1/2/4 pause=true resetSeed=88 score=4–2 clock=90:00 phase=全场结束
+控球 72% / 28%
+射门 15 / 4
+nodeChromiumHashSamples=13 match=true final=8a3912446b2e3de6

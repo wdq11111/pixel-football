@@ -1,0 +1,82 @@
+{
+  "noCommands": {
+    "0": "7c019341c1c309f3",
+    "1": "6a238a5fd81720e6",
+    "2": "a9fd9c6addebc248",
+    "3": "6f95d59b34ece396",
+    "5": "ff66a468477c1d03",
+    "42": "74dc084b73adc54e",
+    "99": "396710ce19914c16",
+    "237": "76c3696f959ffc7c",
+    "2026": "4669804ca1db2602",
+    "4294967295": "082b0d10b198d33d"
+  },
+  "withCommands": {
+    "seed": 23,
+    "commands": [
+      {
+        "type": "setFormation",
+        "team": 0,
+        "targetTick": 55,
+        "formation": "4-2-3-1"
+      },
+      {
+        "type": "playerInstruction",
+        "team": 0,
+        "targetTick": 120,
+        "playerId": 6,
+        "kind": "forward_run"
+      },
+      {
+        "type": "setTactic",
+        "team": 1,
+        "targetTick": 500,
+        "field": "pressing",
+        "value": "high"
+      },
+      {
+        "type": "addModifier",
+        "team": 0,
+        "targetTick": 645,
+        "modifier": {
+          "id": "pulse",
+          "durationTicks": 200,
+          "effects": {
+            "pressing": 1,
+            "passing": 5
+          }
+        }
+      },
+      {
+        "type": "setTactic",
+        "team": 1,
+        "targetTick": 645,
+        "field": "width",
+        "value": "wide"
+      },
+      {
+        "type": "setTactic",
+        "team": 0,
+        "targetTick": 700,
+        "field": "mentality",
+        "value": 2
+      },
+      {
+        "type": "substitute",
+        "team": 0,
+        "targetTick": 3940,
+        "outPlayerId": 6,
+        "inPlayerId": 12
+      },
+      {
+        "type": "playerInstruction",
+        "team": 1,
+        "targetTick": 4780,
+        "playerId": 25,
+        "kind": "man_mark",
+        "targetPlayerId": 12
+      }
+    ],
+    "hash": "22498b7854f899c4"
+  }
+}

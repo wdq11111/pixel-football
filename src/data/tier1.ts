@@ -1,0 +1,245 @@
+// 第 1 档 9 队名单：欧足联官网 2026/27 欧冠报名页（2026-12 取得）。每行：号码|姓名|位置|估算总评|类型|短名，
+// 后三项可空（总评空 = 按规格 B6 自动估算）。总评是 Claude 按公开信息的估算，不是官方数据。
+export const tier1: Record<string, string> = {
+  psg: `
+30|Lucas Chevalier|GK|83
+39|Matvei Safonov|GK|79
+16|Alessandro Longoni|GK
+2|Achraf Hakimi|DF|87|fullback
+4|Lucas Beraldo|DF|78|ballplayer
+5|Marquinhos|DF|85|stopper
+6|Illia Zabarnyi|DF|81|stopper
+12|Lucas Digne|DF|77|fullback
+21|Lucas Hernández|DF|81|stopper
+25|Nuno Mendes|DF|87|fullback
+51|Willian Pacho|DF|84|stopper
+42|David Boly|DF
+8|Fabián Ruiz|MF|84|playmaker
+11|Maghnes Akliouche|MF|79|attacker
+17|Vitinha|MF|88|playmaker
+24|Senny Mayulu|MF|75|box
+27|Dro Fernández|MF|74|playmaker
+33|Warren Zaïre-Emery|MF|81|box
+87|João Neves|MF|86|box
+7|Khvicha Kvaratskhelia|FW|88|winger|Kvaratskhelia
+9|Ferran Torres|FW|81|poacher
+10|Ousmane Dembélé|FW|89|winger
+14|Désiré Doué|FW|85|winger
+22|Mika Godts|FW|77|winger
+47|Quentin Ndjantou|FW|72`,
+  bayern: `
+1|Manuel Neuer|GK|84
+40|Jonas Urbig|GK|77
+26|Sven Ulreich|GK|72
+2|Dayot Upamecano|DF|84|stopper
+3|Minjae Kim|DF|83|stopper
+4|Jonathan Tah|DF|84|stopper
+11|Nathaniel Brown|DF|76|fullback
+21|Hiroki Ito|DF|80|ballplayer
+23|Sacha Boey|DF|77|fullback
+44|Josip Stanišić|DF|80|fullback
+30|Cassiano Kiala|DF
+6|Joshua Kimmich|MF|87|playmaker
+8|Tom Bischof|MF|78|playmaker
+10|Jamal Musiala|MF|88|attacker
+17|Michael Olise|MF|88|attacker
+19|Alphonso Davies|MF|82|attacker
+27|Konrad Laimer|MF|81|box
+34|Ismael Saibari|MF|79|attacker
+42|Lennart Karl|MF|77|attacker
+45|Aleksandar Pavlović|MF|84|anchor
+7|Serge Gnabry|FW|80|winger
+9|Harry Kane|FW|90|poacher
+14|Luis Díaz|FW|86|winger
+33|Bastian Assomo|FW
+36|Noah Codjo-Evora|FW`,
+  real: `
+1|Thibaut Courtois|GK|89
+13|Andriy Lunin|GK|78
+26|Sergio Mestre|GK
+2|Raúl Asencio|DF|78|stopper
+3|Éder Militão|DF|84|stopper
+4|Dean Huijsen|DF|83|ballplayer
+12|Trent Alexander-Arnold|DF|85|fullback|Alexander-A.
+16|Ibrahima Konaté|DF|85|stopper
+17|Marc Cucurella|DF|83|fullback
+18|Álvaro Carreras|DF|82|fullback
+22|Antonio Rüdiger|DF|84|stopper
+24|Denzel Dumfries|DF|83|fullback
+5|Jude Bellingham|MF|88|attacker
+6|Eduardo Camavinga|MF|83|box
+8|Federico Valverde|MF|88|box
+14|Aurélien Tchouaméni|MF|85|anchor
+15|Arda Güler|MF|84|playmaker|Güler
+20|Bernardo Silva|MF|85|playmaker|Bernardo
+25|Yan Diomande|MF|77|attacker
+27|Thiago Pitarch|MF|72
+7|Vinícius Júnior|FW|89|winger|Vinícius
+9|Endrick|FW|78|poacher
+10|Kylian Mbappé|FW|91|poacher
+11|Rodrygo|FW|84|winger
+19|Carlos Espí|FW|72|target
+21|Brahim Díaz|FW|81|winger|Brahim`,
+  liverpool: `
+1|Alisson Becker|GK|88|keeper|Alisson
+25|Giorgi Mamardashvili|GK|82|keeper|Mamardashvili
+56|Vítězslav Jaroš|GK|70
+28|Freddie Woodman|GK|68
+2|Joe Gomez|DF|79|stopper
+4|Virgil van Dijk|DF|88|stopper|van Dijk
+5|Jérémy Jacquet|DF|76|stopper
+6|Milos Kerkez|DF|81|fullback
+12|Conor Bradley|DF|79|fullback
+15|Giovanni Leoni|DF|75|stopper
+21|Kostas Tsimikas|DF|76|fullback
+30|Jeremie Frimpong|DF|82|fullback
+33|Ronald Araújo|DF|82|stopper
+44|Luke Chambers|DF
+7|Florian Wirtz|MF|88|attacker
+8|Dominik Szoboszlai|MF|85|box
+10|Alexis Mac Allister|MF|86|playmaker|Mac Allister
+23|Víctor Muñoz|MF|77|attacker
+38|Ryan Gravenberch|MF|85|anchor
+42|Trey Nyoni|MF|72
+53|James McConnell|MF|70
+9|Alexander Isak|FW|87|poacher
+18|Cody Gakpo|FW|83|winger
+22|Hugo Ekitiké|FW|84|poacher
+29|Bradley Barcola|FW|83|winger
+73|Rio Ngumoha|FW|72|winger
+76|Jayden Danns|FW`,
+  inter: `
+49|Ivan Provedel|GK|80
+1|Josep Martínez|GK|79|keeper|J. Martínez
+12|Raffaele Di Gennaro|GK
+6|John Stones|DF|82|ballplayer
+25|Manuel Akanji|DF|83|stopper
+28|Benjamin Pavard|DF|81|stopper
+30|Carlos Augusto|DF|79|fullback|Augusto
+31|Yann Bisseck|DF|80|stopper
+32|Federico Dimarco|DF|85|fullback
+95|Alessandro Bastoni|DF|86|ballplayer
+99|Djed Spence|DF|77|fullback
+54|Mattia Marello|DF
+5|Aleksandar Stanković|MF|77|anchor
+7|Piotr Zieliński|MF|80|playmaker
+8|Petar Sučić|MF|79|playmaker
+17|Andy Diouf|MF|77|box
+20|Hakan Çalhanoğlu|MF|85|playmaker|Çalhanoğlu
+21|Curtis Jones|MF|80|box
+22|Henrikh Mkhitaryan|MF|80|attacker
+23|Nicolò Barella|MF|86|box
+9|Marcus Thuram|FW|84|target
+10|Lautaro Martínez|FW|88|poacher|Lautaro
+11|Luis Henrique|FW|77|winger|Henrique
+14|Ange-Yoan Bonny|FW|78|poacher
+94|Pio Esposito|FW|76|target|Esposito
+53|Matteo Lavelli|FW`,
+  mancity: `
+1|Gianluigi Donnarumma|GK|88|keeper|Donnarumma
+28|Gerónimo Rulli|GK|80
+13|Marcus Bettinelli|GK|68
+3|Rúben Dias|DF|87|stopper|Dias
+6|Marc Guéhi|DF|84|stopper
+21|Rayan Aït-Nouri|DF|81|fullback
+22|Vitor Reis|DF|74|stopper
+24|Joško Gvardiol|DF|85|ballplayer
+45|Abdukodir Khusanov|DF|79|stopper
+82|Rico Lewis|DF|79|fullback
+61|Kaden Braithwaite|DF
+5|Elliot Anderson|MF|82|box
+8|Mateo Kovačić|MF|81|playmaker
+10|Rayan Cherki|MF|84|attacker
+11|Jeremy Doku|MF|84|attacker
+17|Enzo Fernández|MF|85|box
+27|Matheus Nunes|MF|79|box|Nunes
+32|Ayyoub Bouaddi|MF|76|anchor
+33|Nico O’Reilly|MF|79|attacker|O’Reilly
+47|Phil Foden|MF|86|attacker
+7|Iliman Ndiaye|FW|80|winger
+9|Erling Haaland|FW|91|target
+42|Antoine Semenyo|FW|83|winger
+37|Allan Elias|FW
+56|Ryan McAidoo|FW`,
+  arsenal: `
+1|David Raya|GK|86
+13|Kepa Arrizabalaga|GK|80|keeper|Kepa
+30|Illan Meslier|GK|77
+2|William Saliba|DF|88|stopper
+3|Cristhian Mosquera|DF|79|stopper
+4|Ben White|DF|82|fullback
+5|Piero Hincapié|DF|82|ballplayer
+6|Gabriel|DF|87|stopper
+12|Jurriën Timber|DF|84|fullback
+15|Ezri Konsa|DF|82|stopper
+33|Riccardo Calafiori|DF|81|fullback
+8|Martin Ødegaard|MF|86|playmaker
+10|Eberechi Eze|MF|84|attacker
+20|Noni Madueke|MF|80|attacker
+23|Mikel Merino|MF|82|box
+36|Martín Zubimendi|MF|86|anchor
+39|Bruno Guimarães|MF|86|box|Guimarães
+41|Declan Rice|MF|88|box
+49|Myles Lewis-Skelly|MF|78|box|Lewis-Skelly
+56|Max Dowman|MF|72|attacker
+90|Emerson Nwaneri|MF|77|attacker
+7|Bukayo Saka|FW|88|winger
+14|Viktor Gyökeres|FW|86|target
+17|Christos Tzolis|FW|79|winger
+29|Kai Havertz|FW|82|false9
+91|Jayden Oba|FW`,
+  barcelona: `
+1|Joan García|GK|85|keeper|J. García
+13|Wojciech Szczęsny|GK|80
+25|Dominik Livaković|GK|77
+2|João Cancelo|DF|82|fullback
+3|Alejandro Balde|DF|83|fullback
+5|Pau Cubarsí|DF|85|ballplayer
+15|Andreas Christensen|DF|79|ballplayer
+18|Gerard Martín|DF|78|fullback|Martín
+23|Jules Koundé|DF|85|fullback
+24|Eric García|DF|80|ballplayer|E. García
+12|Xavi Espart|DF
+4|Brian Fariñas|MF
+6|Gavi|MF|83|box
+8|Pedri|MF|89|playmaker
+16|Rodri|MF|87|anchor
+21|Frenkie de Jong|MF|85|playmaker|de Jong
+22|Marc Bernal|MF|79|anchor
+7|Fermín López|FW|83|false9|Fermín
+9|Gabriel Jesus|FW|79|false9|Jesus
+10|Lamine Yamal|FW|91|winger|Yamal
+11|Raphinha|FW|87|winger
+14|Karim Adeyemi|FW|80|winger
+17|Anthony Gordon|FW|83|winger
+20|Dani Olmo|FW|83|false9
+37|Shane Kluivert|FW`,
+  atletico: `
+13|Jan Oblak|GK|87
+1|Juan Musso|GK|76
+25|Salvador Esquivel|GK
+17|Dávid Hancko|DF|81|ballplayer
+18|Marc Pubill|DF|77|fullback
+21|Cristian Romero|DF|85|stopper
+22|Alejandro Grimaldo|DF|84|fullback
+24|Robin Le Normand|DF|80|stopper|Le Normand
+26|Romeo Hueso|DF
+27|Jorge Domínguez|DF
+30|Dani Martínez|DF
+32|Arnau Solà|DF
+3|Obed Vargas|MF|74|box
+4|Rodrigo Mendoza|MF|76|playmaker
+5|Johnny Cardoso|MF|79|anchor
+6|Koke|MF|78|playmaker
+7|Kang-in Lee|MF|81|attacker|Lee
+8|Pablo Barrios|MF|81|box
+10|Álex Baena|MF|83|attacker
+14|Marcos Llorente|MF|81|box|Llorente
+23|Morten Hjulmand|MF|83|anchor
+9|Alexander Sørloth|FW|81|target
+11|Ademola Lookman|FW|83|winger
+15|Jonathan David|FW|83|poacher
+16|Arnau Ortiz|FW
+19|Julián Alvarez|FW|88|poacher|Julián
+20|Giuliano Simeone|FW|79|winger|Simeone`,
+};
